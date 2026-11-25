@@ -7,6 +7,9 @@ sealed interface CompanionServerEvent {
     data class StateChanged(val snapshot: CompanionStateSnapshot) : CompanionServerEvent
     data class Telemetry(val tick: CompanionTelemetryTick) : CompanionServerEvent
     data class Thumbnail(val clipId: String, val base64: String?) : CompanionServerEvent
+    data class AudioLevels(val microphone: Double, val systemAudio: Double) : CompanionServerEvent
+    data class ActionFeedback(val kind: String, val title: String, val message: String) : CompanionServerEvent
+    data class ClipMedia(val response: CompanionClipMediaResponse) : CompanionServerEvent
     data object Pong : CompanionServerEvent
     data class Error(val message: String, val code: String? = null) : CompanionServerEvent
     data class Unknown(val rawType: String, val rawJson: String) : CompanionServerEvent

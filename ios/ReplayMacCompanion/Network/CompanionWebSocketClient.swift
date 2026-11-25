@@ -107,6 +107,30 @@ public final class CompanionWebSocketClient: @unchecked Sendable {
         stateSubject.send(.disconnected)
     }
 
+    /// Fails an active connection when a foreground health-check ping times out.
+    public func failUnresponsiveSocket(message: String = "Connection timed out") {
+        lock.lock()
+        guard case .connected(_, _, let host, let port, _, _) = stateSubject.value else {
+            lock.unlock()
+            return
+        }
+        stopPingLoopLocked()
+        generation += 1
+        let task = webSocketTask
+        webSocketTask = nil
+        currentHost = nil
+        lock.unlock()
+
+        task?.cancel(with: .goingAway, reason: nil)
+        stateSubject.send(.failed(
+            error: message,
+            host: host,
+            port: port,
+            wasConnected: true,
+            pairingDenied: false
+        ))
+    }
+
     public func resync() -> Bool {
         guard case .connected = currentConnectionState else { return false }
         return sendMessage(CompanionClientMessage.hello(deviceId: deviceId, deviceName: deviceName))
@@ -146,8 +170,8 @@ public final class CompanionWebSocketClient: @unchecked Sendable {
         sendMessage(CompanionClientMessage.copyClip(clipId))
     }
 
-    public func setVolume(target: String, volume: Double) -> Bool {
-        sendMessage(CompanionClientMessage.setVolume(target: target, volume: volume))
+    public func setVolume(target: String, volume: Double, maxGain: Double? = nil) -> Bool {
+        sendMessage(CompanionClientMessage.setVolume(target: target, volume: volume, maxGain: maxGain))
     }
 
     public func toggleAppMute(_ bundleId: String) -> Bool {
@@ -164,6 +188,42 @@ public final class CompanionWebSocketClient: @unchecked Sendable {
 
     public func applyProfile(_ profileId: String) -> Bool {
         sendMessage(CompanionClientMessage.applyProfile(profileId))
+    }
+
+    public func saveReplayDuration(_ durationSeconds: Int) -> Bool {
+        sendMessage(CompanionClientMessage.saveReplayDuration(durationSeconds))
+    }
+
+    public func subscribeAudioLevels() -> Bool {
+        sendMessage(CompanionClientMessage.subscribeAudioLevels())
+    }
+
+    public func unsubscribeAudioLevels() -> Bool {
+        sendMessage(CompanionClientMessage.unsubscribeAudioLevels())
+    }
+
+    public func toggleClipFavorite(_ clipId: String) -> Bool {
+        sendMessage(CompanionClientMessage.toggleClipFavorite(clipId))
+    }
+
+    public func updateClipMetadata(clipId: String, isFavorite: Bool?, tags: [String]?, note: String?) -> Bool {
+        sendMessage(CompanionClientMessage.updateClipMetadata(clipId: clipId, isFavorite: isFavorite, tags: tags, note: note))
+    }
+
+    public func renameClip(clipId: String, newName: String) -> Bool {
+        sendMessage(CompanionClientMessage.renameClip(clipId: clipId, newName: newName))
+    }
+
+    public func setCameraLayout(position: String?, size: String?) -> Bool {
+        sendMessage(CompanionClientMessage.setCameraLayout(position: position, size: size))
+    }
+
+    public func pushToMute(active: Bool) -> Bool {
+        sendMessage(CompanionClientMessage.pushToMute(active: active))
+    }
+
+    public func requestClipMedia(_ clipId: String) -> Bool {
+        sendMessage(CompanionClientMessage.requestClipMedia(clipId))
     }
 
     public func ping() -> Bool {

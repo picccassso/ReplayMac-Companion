@@ -69,7 +69,7 @@ public struct ProgressMeter: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.12))
+                        .fill(AppColors.trackBackground)
                         .frame(height: 6)
 
                     Capsule()

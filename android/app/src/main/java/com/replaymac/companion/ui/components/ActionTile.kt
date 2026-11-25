@@ -61,9 +61,9 @@ private data class TilePalette(val fill: Brush?, val icon: Color, val title: Col
 private fun paletteFor(tone: TileTone, theme: ThemePalette): TilePalette = when (tone) {
     TileTone.Prominent -> TilePalette(theme.accentFill, theme.onAccent, theme.onAccent, theme.onAccent.copy(alpha = 0.75f))
     TileTone.Live -> TilePalette(SolidColor(AppColors.Danger), Color.White, Color.White, Color.White.copy(alpha = 0.8f))
-    TileTone.Muted -> TilePalette(null, AppColors.Warning, AppColors.TextPrimary, AppColors.TextSecondary)
-    TileTone.Off -> TilePalette(null, AppColors.TextSecondary, AppColors.TextPrimary, AppColors.TextSecondary)
-    TileTone.Normal -> TilePalette(null, theme.accent, AppColors.TextPrimary, AppColors.TextSecondary)
+    TileTone.Muted -> TilePalette(null, AppColors.Warning, theme.textPrimary, theme.textSecondary)
+    TileTone.Off -> TilePalette(null, theme.textSecondary, theme.textPrimary, theme.textSecondary)
+    TileTone.Normal -> TilePalette(null, theme.accent, theme.textPrimary, theme.textSecondary)
 }
 
 /**
@@ -84,9 +84,11 @@ fun ActionTile(
     minHeight: Dp = 64.dp,
     isCompact: Boolean = false,
     compactTitle: String? = null,
-    onSecondaryClick: (() -> Unit)? = null
+    onSecondaryClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = onSecondaryClick
 ) {
-    val palette = paletteFor(tone, AppTheme.palette)
+    val theme = AppTheme.palette
+    val palette = paletteFor(tone, theme)
     // A strong fill (accent or red) fades in over the default panel, and keeps
     // its last brush while fading out.
     val lastStrongFill = remember { LastFill() }
@@ -134,7 +136,7 @@ fun ActionTile(
                 onClick = onClick,
                 enabled = isEnabled && !isLoading,
                 shape = shape,
-                onLongClick = onSecondaryClick
+                onLongClick = onLongClick
             )
             .glass(shape, rimAlpha = if (strength > 0.5f) 0.5f else 1f)
             .background(lastStrongFill.brush, shape, alpha = strength)
@@ -172,11 +174,12 @@ fun ActionTile(
             )
         }
         if (onSecondaryClick != null) {
+            val secondaryBg = if (theme.isLight) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f)
             Box(
                 modifier = Modifier
                     .size(secondarySize)
                     .glassPressable(onClick = onSecondaryClick, shape = CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f), CircleShape),
+                    .background(secondaryBg, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

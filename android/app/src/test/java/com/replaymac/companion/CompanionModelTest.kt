@@ -230,4 +230,56 @@ class CompanionModelTest {
         assertNull(CompanionHaptics.saveTransitionOutcome("saved", "saved"))
         assertNull(CompanionHaptics.saveTransitionOutcome("saving", "idle"))
     }
+
+    @Test
+    fun testV2ClientMessagesAndMicBoostEncoding() {
+        val micBoost = CompanionClientMessage.setVolume("microphone", 3.25)
+        assertEquals(3.25, micBoost.volume!!, 0.0001)
+        val micBoostMax = CompanionClientMessage.setVolume("microphone", 5.5)
+        assertEquals(4.0, micBoostMax.volume!!, 0.0001)
+
+        val saveDur = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.saveReplayDuration(15))
+        assertTrue(saveDur.contains("\"type\":\"save_replay_duration\""))
+        assertTrue(saveDur.contains("\"durationSeconds\":15"))
+
+        val subLevels = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.subscribeAudioLevels())
+        assertTrue(subLevels.contains("\"type\":\"subscribe_audio_levels\""))
+        val unsubLevels = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.unsubscribeAudioLevels())
+        assertTrue(unsubLevels.contains("\"type\":\"unsubscribe_audio_levels\""))
+
+        val fav = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.toggleClipFavorite("c-1"))
+        assertTrue(fav.contains("\"type\":\"toggle_clip_favorite\""))
+        assertTrue(fav.contains("\"clipId\":\"c-1\""))
+
+        val meta = CompanionProtocolParser.encodeClientMessage(
+            CompanionClientMessage.updateClipMetadata("c-1", isFavorite = true, tags = listOf("Clutch", "Bug"), note = "Nice!")
+        )
+        assertTrue(meta.contains("\"type\":\"update_clip_metadata\""))
+        assertTrue(meta.contains("\"isFavorite\":true"))
+        assertTrue(meta.contains("\"Clutch\""))
+        assertTrue(meta.contains("\"note\":\"Nice!\""))
+
+        val rename = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.renameClip("c-1", "Final Shot"))
+        assertTrue(rename.contains("\"type\":\"rename_clip\""))
+        assertTrue(rename.contains("\"newName\":\"Final Shot\""))
+
+        val layout = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.setCameraLayout("topLeft", "large"))
+        assertTrue(layout.contains("\"type\":\"set_camera_layout\""))
+        assertTrue(layout.contains("\"position\":\"topLeft\""))
+        assertTrue(layout.contains("\"size\":\"large\""))
+
+        val ptm = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.pushToMute(true))
+        assertTrue(ptm.contains("\"type\":\"push_to_mute\""))
+        assertTrue(ptm.contains("\"active\":true"))
+
+        val mediaReq = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.requestClipMedia("c-9"))
+        assertTrue(mediaReq.contains("\"type\":\"request_clip_media\""))
+        assertTrue(mediaReq.contains("\"clipId\":\"c-9\""))
+
+        val cursor = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.action(CompanionActions.TOGGLE_CURSOR))
+        assertTrue(cursor.contains("\"action\":\"toggleCursor\""))
+
+        val autoGame = CompanionProtocolParser.encodeClientMessage(CompanionClientMessage.action(CompanionActions.TOGGLE_AUTO_RECORD_GAMES))
+        assertTrue(autoGame.contains("\"action\":\"toggleAutoRecordGames\""))
+    }
 }

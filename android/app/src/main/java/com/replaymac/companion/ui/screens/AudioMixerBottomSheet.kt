@@ -2,14 +2,19 @@ package com.replaymac.companion.ui.screens
 
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.util.Base64
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -31,14 +36,19 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -50,19 +60,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.replaymac.companion.data.model.CompanionAudioApp
 import com.replaymac.companion.data.model.CompanionStateSnapshot
+import com.replaymac.companion.data.repository.AudioLevelsState
 import com.replaymac.companion.ui.components.GlassCard
 import com.replaymac.companion.ui.components.RowSeparator
 import com.replaymac.companion.ui.components.SectionHeader
 import com.replaymac.companion.ui.components.glass
 import com.replaymac.companion.ui.components.glassPressable
 import com.replaymac.companion.ui.theme.AppColors
-import com.replaymac.companion.ui.theme.AppTheme
 import com.replaymac.companion.ui.theme.AppRadii
+import com.replaymac.companion.ui.theme.AppTheme
+import kotlin.math.abs
+
+private const val VOLUME_THROTTLE_MS = 75L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioMixerBottomSheet(
     snapshot: CompanionStateSnapshot,
+    audioLevels: AudioLevelsState = AudioLevelsState(),
+    onSubscribeAudioLevels: () -> Unit = {},
+    onUnsubscribeAudioLevels: () -> Unit = {},
     onToggleMicrophone: () -> Unit,
     onToggleSystemAudio: () -> Unit,
     onMicrophoneVolumeChange: (Double) -> Unit,
@@ -74,6 +91,12 @@ fun AudioMixerBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val micMaxGain = maxOf(1.0, snapshot.microphoneGainMax)
+
+    DisposableEffect(Unit) {
+        onSubscribeAudioLevels()
+        onDispose { onUnsubscribeAudioLevels() }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -106,7 +129,7 @@ fun AudioMixerBottomSheet(
                     color = AppColors.TextPrimary
                 )
                 Text(
-                    text = "Adjust source volume and mute individual Mac apps.",
+                    text = "Adjust source gain, monitor live levels, and mute individual Mac apps.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.TextSecondary
                 )
@@ -129,7 +152,13 @@ fun AudioMixerBottomSheet(
                             },
                             isEnabled = snapshot.isMicrophoneEnabled,
                             isMuted = snapshot.isMicrophoneMuted,
-                            volume = snapshot.microphoneVolume,
+                            volume = snapshot.microphoneGain,
+                            maxVolume = micMaxGain,
+                            audioLevel = if (snapshot.isMicrophoneEnabled && !snapshot.isMicrophoneMuted) {
+                                audioLevels.microphone
+                            } else {
+                                0f
+                            },
                             onToggleMute = onToggleMicrophone,
                             onVolumeChange = onMicrophoneVolumeChange
                         )
@@ -146,6 +175,12 @@ fun AudioMixerBottomSheet(
                             isEnabled = snapshot.isSystemAudioEnabled,
                             isMuted = snapshot.isSystemAudioMuted,
                             volume = snapshot.systemAudioVolume,
+                            maxVolume = 1.0,
+                            audioLevel = if (snapshot.isSystemAudioEnabled && !snapshot.isSystemAudioMuted) {
+                                audioLevels.systemAudio
+                            } else {
+                                0f
+                            },
                             onToggleMute = onToggleSystemAudio,
                             onVolumeChange = onSystemAudioVolumeChange
                         )
@@ -219,19 +254,34 @@ private fun VolumeChannelRow(
     isEnabled: Boolean,
     isMuted: Boolean,
     volume: Double,
+    maxVolume: Double,
+    audioLevel: Float,
     onToggleMute: () -> Unit,
     onVolumeChange: (Double) -> Unit
 ) {
-    var sliderPosition by remember(volume) { mutableFloatStateOf(volume.coerceIn(0.0, 1.0).toFloat()) }
+    val maxFloat = maxOf(1f, maxVolume.toFloat())
+    var isDragging by remember { mutableStateOf(false) }
+    var lastSentMs by remember { mutableLongStateOf(0L) }
+    var sliderPosition by remember { mutableFloatStateOf(volume.coerceIn(0.0, maxVolume).toFloat()) }
+
+    LaunchedEffect(volume, maxFloat) {
+        if (!isDragging) {
+            sliderPosition = volume.coerceIn(0.0, maxVolume).toFloat()
+        }
+    }
+
     val isActive = isEnabled && !isMuted
+    val isBoosted = sliderPosition > 1.01f
+    val pctLabel = HomeControlLabels.volumePercentageLabel(sliderPosition.toDouble(), maxVolume)
     val statusBadgeText = when {
         !isEnabled -> "Off"
         isMuted -> "Muted"
-        else -> HomeControlLabels.volumePercentageLabel(sliderPosition.toDouble())
+        else -> pctLabel
     }
     val iconTint = when {
         !isEnabled -> AppColors.TextSecondary
         isMuted -> AppColors.Warning
+        isBoosted -> AppColors.Warning
         else -> AppTheme.palette.accent
     }
 
@@ -253,16 +303,59 @@ private fun VolumeChannelRow(
                 modifier = Modifier.size(22.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = AppColors.TextPrimary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = AppColors.TextPrimary
+                    )
+                    if (isBoosted && isEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .background(AppColors.Warning.copy(alpha = 0.18f), CircleShape)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Boost",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = AppColors.Warning
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = statusBadgeText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isMuted) AppColors.Warning else AppColors.TextSecondary
+                    color = when {
+                        isMuted -> AppColors.Warning
+                        isBoosted && isEnabled -> AppColors.Warning
+                        else -> AppColors.TextSecondary
+                    }
                 )
+            }
+            if (maxFloat > 1.01f && abs(sliderPosition - 1f) > 0.02f && isEnabled) {
+                Box(
+                    modifier = Modifier
+                        .glassPressable(
+                            onClick = {
+                                sliderPosition = 1f
+                                onVolumeChange(1.0)
+                            },
+                            shape = CircleShape
+                        )
+                        .glass(CircleShape, AppColors.SurfaceGlassSubtle)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "100%",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = AppColors.TextSecondary
+                    )
+                }
             }
             MuteTogglePill(
                 label = when {
@@ -278,17 +371,65 @@ private fun VolumeChannelRow(
         Slider(
             value = sliderPosition,
             onValueChange = { newValue ->
+                isDragging = true
                 sliderPosition = newValue
-                onVolumeChange(newValue.toDouble())
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastSentMs >= VOLUME_THROTTLE_MS) {
+                    lastSentMs = now
+                    onVolumeChange(newValue.toDouble())
+                }
             },
-            valueRange = 0f..1f,
+            onValueChangeFinished = {
+                isDragging = false
+                lastSentMs = SystemClock.elapsedRealtime()
+                onVolumeChange(sliderPosition.toDouble())
+            },
+            valueRange = 0f..maxFloat,
             enabled = isEnabled,
             colors = SliderDefaults.colors(
                 thumbColor = if (isActive) Color.White else AppColors.TextSecondary,
-                activeTrackColor = if (isActive) AppTheme.palette.accent else AppColors.TextTertiary,
+                activeTrackColor = when {
+                    !isActive -> AppColors.TextTertiary
+                    isBoosted -> AppColors.Warning
+                    else -> AppTheme.palette.accent
+                },
                 inactiveTrackColor = AppColors.SurfaceGlass
             )
         )
+
+        AudioVuMeterBar(level = if (isActive) audioLevel else 0f)
+    }
+}
+
+@Composable
+private fun AudioVuMeterBar(level: Float) {
+    val animatedLevel by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 90),
+        label = "vuMeterLevel"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(5.dp)
+            .clip(CircleShape)
+            .background(AppColors.SurfaceGlassSubtle)
+    ) {
+        if (animatedLevel > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(animatedLevel)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to AppColors.Success,
+                            0.72f to AppColors.Warning,
+                            1.0f to AppColors.Danger
+                        )
+                    )
+            )
+        }
     }
 }
 

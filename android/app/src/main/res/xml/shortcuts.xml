@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="save_replay"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_save_replay"
+        android:shortcutShortLabel="@string/shortcut_save_replay_short"
+        android:shortcutLongLabel="@string/shortcut_save_replay_long">
+        <intent
+            android:action="com.replaymac.companion.ACTION_SAVE_REPLAY"
+            android:targetPackage="com.replaymac.companion"
+            android:targetClass="com.replaymac.companion.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="connect_mac"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_mute_mic"
+        android:shortcutShortLabel="@string/shortcut_connect_short"
+        android:shortcutLongLabel="@string/shortcut_connect_long">
+        <intent
+            android:action="com.replaymac.companion.ACTION_CONNECT"
+            android:targetPackage="com.replaymac.companion"
+            android:targetClass="com.replaymac.companion.MainActivity" />
+    </shortcut>
+</shortcuts>

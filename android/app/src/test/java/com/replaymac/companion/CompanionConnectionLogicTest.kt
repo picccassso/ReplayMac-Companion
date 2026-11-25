@@ -11,7 +11,9 @@ import com.replaymac.companion.data.model.RememberedMac
 import com.replaymac.companion.ui.components.clipKindTitle
 import com.replaymac.companion.ui.components.formatDurationSeconds
 import com.replaymac.companion.ui.components.formatFileSize
+import com.replaymac.companion.ui.screens.adbReverseCommand
 import com.replaymac.companion.ui.screens.formatConnectedStatus
+import com.replaymac.companion.ui.screens.resolveUsbPort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -245,5 +247,21 @@ class CompanionConnectionLogicTest {
         assertEquals("Connected", formatConnectedStatus(null))
         assertEquals("Connected", formatConnectedStatus(""))
         assertEquals("Connected", formatConnectedStatus("   "))
+    }
+
+    @Test
+    fun testUsbPortResolutionAndAdbCommand() {
+        assertEquals(7375, resolveUsbPort(""))
+        assertEquals(7375, resolveUsbPort("0"))
+        assertEquals(7375, resolveUsbPort("99999"))
+        assertEquals(8443, resolveUsbPort(" 8443 "))
+        assertEquals(
+            "adb reverse tcp:8443 tcp:8443 && adb reverse tcp:8444 tcp:8444",
+            adbReverseCommand(8443)
+        )
+        assertEquals(
+            "adb reverse tcp:65535 tcp:65535",
+            adbReverseCommand(65535)
+        )
     }
 }

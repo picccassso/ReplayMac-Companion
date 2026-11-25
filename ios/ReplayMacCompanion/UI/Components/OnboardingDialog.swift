@@ -17,35 +17,34 @@ private struct TutorialPage: Identifiable {
 private let tutorialPages: [TutorialPage] = [
     TutorialPage(
         title: "ReplayCap, from your phone",
-        subtitle: "A remote for ReplayCap on your Mac. Save clips and check on recording without leaving your game.",
+        subtitle: "A remote for ReplayCap on your Mac. Save clips, tune audio and manage captures without leaving your game.",
         highlights: [
-            TutorialHighlight(icon: "arrow.down.circle.fill", title: "Save replays", detail: "Tap once to save the last 30 seconds, or longer."),
-            TutorialHighlight(icon: "gauge.with.needle.fill", title: "See what’s happening", detail: "Buffer progress, memory use and session time.")
+            TutorialHighlight(icon: "arrow.down.circle.fill", title: "Quick-Save presets", detail: "Tap Save Replay, or long-press and use 15s / 60s presets to grab the exact moment."),
+            TutorialHighlight(icon: "gauge.with.needle.fill", title: "Live status & warnings", detail: "Buffer progress, memory use, auto-record game state and Mac health alerts.")
         ]
     ),
     TutorialPage(
-        title: "Connecting",
+        title: "Connecting & QR Pairing",
         subtitle: "Turn on Companion Server in ReplayCap’s settings first.",
         highlights: [
-            TutorialHighlight(icon: "wifi", title: "Wi-Fi (Recommended)", detail: "Your Mac shows up automatically when you’re on the same Wi-Fi network."),
-            TutorialHighlight(icon: "keyboard", title: "Enter Manually", detail: "If your Mac doesn’t appear, type the IP address shown in ReplayCap’s Companion settings.")
+            TutorialHighlight(icon: "qrcode.viewfinder", title: "Scan QR Code", detail: "Scan the QR code in ReplayCap’s Companion settings for instant pairing."),
+            TutorialHighlight(icon: "wifi", title: "Wi-Fi or Manual IP", detail: "Your Mac appears automatically on the same Wi-Fi, or enter its IP manually.")
         ]
     ),
     TutorialPage(
-        title: "Replay buffer and sessions",
-        subtitle: "Two ways to capture your screen.",
+        title: "Audio Mixer & Capture Setup",
+        subtitle: "Full studio controls right from your phone.",
         highlights: [
-            TutorialHighlight(icon: "clock.arrow.circlepath", title: "Replay buffer", detail: "Keeps the last few seconds or minutes, so you can save after something happens."),
-            TutorialHighlight(icon: "record.circle", title: "Session recording", detail: "Records everything until you stop it.")
+            TutorialHighlight(icon: "slider.horizontal.3", title: "Audio Mixer & live meters", detail: "Watch real-time mic & system levels, boost mic gain up to 400%, and mute individual apps."),
+            TutorialHighlight(icon: "display", title: "Capture Setup", detail: "Switch displays, apply profiles, toggle cursor visibility, camera layout and auto-record games.")
         ]
     ),
     TutorialPage(
-        title: "A few more things",
-        subtitle: "Handy when your phone is propped up next to you.",
+        title: "Clips & Enhanced Deck Mode",
+        subtitle: "Review clips and keep your phone docked beside you.",
         highlights: [
-            TutorialHighlight(icon: "lightbulb.fill", title: "Deck mode", detail: "Keeps the screen on. Tap the bulb at the top of Home."),
-            TutorialHighlight(icon: "speaker.wave.2.fill", title: "Audio", detail: "Mute the microphone or system audio."),
-            TutorialHighlight(icon: "film.fill", title: "This session", detail: "Clips you save show up on Home, ready to reveal in Finder.")
+            TutorialHighlight(icon: "play.rectangle.fill", title: "Clip preview, share & tagging", detail: "Stream clips in-app, save or share MP4s, favourite, rename, tag and add notes."),
+            TutorialHighlight(icon: "lightbulb.fill", title: "Enhanced Deck Mode", detail: "Tap the bulb on Home for large customizable tiles, Push-to-Mute, OLED auto-dim and volume-button save.")
         ]
     )
 ]

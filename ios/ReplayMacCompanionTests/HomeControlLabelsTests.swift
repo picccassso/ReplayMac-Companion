@@ -266,6 +266,31 @@ final class HomeControlLabelsTests: XCTestCase {
         XCTAssertEqual(HomeControlLabels.volumePercentageLabel(0.754), "75%")
         XCTAssertEqual(HomeControlLabels.volumePercentageLabel(1.5), "100%")
         XCTAssertEqual(HomeControlLabels.volumePercentageLabel(-0.2), "0%")
+        XCTAssertEqual(HomeControlLabels.volumePercentageLabel(2.5, max: 4.0), "250%")
+        XCTAssertEqual(HomeControlLabels.volumePercentageLabel(4.0, max: 4.0), "400%")
+        XCTAssertEqual(HomeControlLabels.volumePercentageLabel(5.0, max: 4.0), "400%")
+    }
+
+    func testCustomiseFeaturesTileHidingAndAutoRecordStatus() {
+        let hiddenSnapshot = CompanionStateSnapshot(
+            isExtendedReplayAvailable: false,
+            isSessionRecordingAvailable: false,
+            isAudioMixingAvailable: false,
+            isCaptureProfilesAvailable: false,
+            autoRecordGamesEnabled: true,
+            activeGameName: nil,
+            profiles: [CompanionProfileSummary(id: "p1", name: "Gaming", isActive: true)]
+        )
+        let tiles = HomeControlLabels.tiles(hiddenSnapshot)
+        XCTAssertFalse(tiles.contains { $0.control == .saveExtendedReplay })
+        XCTAssertFalse(tiles.contains { $0.control == .session })
+        XCTAssertEqual(tiles.first { $0.control == .microphone }?.hasSecondaryAction, false)
+        XCTAssertEqual(tiles.first { $0.control == .systemAudio }?.hasSecondaryAction, false)
+        XCTAssertFalse(hiddenSnapshot.hasCaptureSetupOptions)
+        XCTAssertEqual(HomeControlLabels.autoRecordStatusLabel(hiddenSnapshot), "Waiting for a game…")
+
+        let activeGame = CompanionStateSnapshot(autoRecordGamesEnabled: true, activeGameName: "Cyberpunk 2077")
+        XCTAssertEqual(HomeControlLabels.autoRecordStatusLabel(activeGame), "Auto-recording · Cyberpunk 2077")
     }
 
     func testSaveHapticTransitions() {

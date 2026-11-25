@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ReplayMac</string>
+    <string name="shortcut_save_replay_short">Save Replay</string>
+    <string name="shortcut_save_replay_long">Save a replay clip on your Mac</string>
+    <string name="shortcut_connect_short">Connect</string>
+    <string name="shortcut_connect_long">Connect to ReplayMac</string>
 </resources>

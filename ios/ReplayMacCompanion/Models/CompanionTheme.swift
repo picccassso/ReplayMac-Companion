@@ -35,7 +35,7 @@ public struct CompanionTheme: Codable, Sendable, Equatable, Hashable {
 
     public let atmosphere: String
     public let atmosphereName: String
-    /// The Mac's own system/dark/light choice. The phone always stays dark.
+    /// The Mac's own system/dark/light choice ("light" | "dark" | "system").
     public let colorScheme: String
     public let accentMode: String
     public let surfaceStyle: String

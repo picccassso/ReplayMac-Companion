@@ -58,6 +58,7 @@ fun Modifier.glassPressable(
     onLongClick: (() -> Unit)? = null
 ): Modifier {
     val view = LocalView.current
+    val rippleColor = if (AppTheme.palette.isLight) Color.Black else Color.White
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -76,7 +77,7 @@ fun Modifier.glassPressable(
             if (onLongClick != null) {
                 Modifier.combinedClickable(
                     interactionSource = interaction,
-                    indication = ripple(color = Color.White),
+                    indication = ripple(color = rippleColor),
                     enabled = enabled,
                     role = role,
                     onClick = {
@@ -91,7 +92,7 @@ fun Modifier.glassPressable(
             } else {
                 Modifier.clickable(
                     interactionSource = interaction,
-                    indication = ripple(color = Color.White),
+                    indication = ripple(color = rippleColor),
                     enabled = enabled,
                     role = role
                 ) {
@@ -139,16 +140,17 @@ fun GlassButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    contentColor: Color = AppColors.TextPrimary,
+    contentColor: Color = Color.Unspecified,
     /** Unspecified for the theme's default panel. */
     tint: Color = Color.Unspecified,
     shape: Shape = ButtonShape,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
 ) {
+    val resolvedColor = if (contentColor.isSpecified) contentColor else AppColors.TextPrimary
     ButtonContent(
         text = text,
         icon = icon,
-        contentColor = contentColor,
+        contentColor = resolvedColor,
         contentPadding = contentPadding,
         modifier = modifier
             .glassPressable(onClick = onClick, enabled = enabled, shape = shape)
@@ -190,10 +192,11 @@ fun GlassIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = AppColors.TextPrimary,
+    tint: Color = Color.Unspecified,
     selected: Boolean = false,
     size: Dp = 40.dp
 ) {
+    val resolvedTint = if (tint.isSpecified) tint else AppColors.TextPrimary
     val selection by animateFloatAsState(if (selected) 1f else 0f, label = "iconButtonFill")
     Box(
         modifier = modifier
@@ -211,7 +214,7 @@ fun GlassIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (selected) AppTheme.palette.onAccent else tint,
+                tint = if (selected) AppTheme.palette.onAccent else resolvedTint,
                 modifier = Modifier.size(size * 0.48f)
             )
         }
@@ -243,9 +246,10 @@ fun GroupIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = AppColors.TextPrimary,
+    tint: Color = Color.Unspecified,
     selected: Boolean = false
 ) {
+    val resolvedTint = if (tint.isSpecified) tint else AppColors.TextPrimary
     val selection by animateFloatAsState(if (selected) 1f else 0f, label = "groupButtonFill")
     Box(
         modifier = modifier
@@ -257,7 +261,7 @@ fun GroupIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (selected) AppTheme.palette.onAccent else tint,
+            tint = if (selected) AppTheme.palette.onAccent else resolvedTint,
             modifier = Modifier.size(20.dp)
         )
     }

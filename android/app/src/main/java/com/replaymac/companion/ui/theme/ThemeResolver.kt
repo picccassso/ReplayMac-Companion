@@ -7,25 +7,49 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Turns the Mac's theme into the palette the phone draws with. The phone is
- * always dark, so only the theme's dark colours are used, and any colour that
- * fails to parse falls back to the default for that colour alone.
+ * Turns the Mac's theme into the palette the phone draws with, respecting
+ * `colorScheme` ("light", "dark", or "system") and falling back cleanly when a
+ * colour fails to parse.
  */
 object ThemeResolver {
     /** WCAG's minimum for large text and UI components. */
     const val MIN_LABEL_CONTRAST = 3.0
 
-    fun resolve(theme: CompanionTheme?, matchMac: Boolean): ThemePalette {
-        val default = ThemePalette.Default
-        val dark = theme?.dark
-        if (!matchMac || dark == null) return default
+    fun resolve(
+        theme: CompanionTheme?,
+        matchMac: Boolean,
+        isSystemDark: Boolean = true
+    ): ThemePalette {
+        val defaultDark = ThemePalette.Default
+        if (!matchMac || theme == null) return defaultDark
+
+        val isLight = when (theme.colorScheme.lowercase()) {
+            "light" -> true
+            "dark" -> false
+            "system" -> !isSystemDark
+            else -> false
+        }
+
+        val chosen = if (isLight) theme.light else theme.dark
+        if (!isLight && chosen == null) return defaultDark
+
+        val default = if (isLight) ThemePalette.DefaultLight else defaultDark
+        val accentSource = chosen ?: theme.dark
 
         // "native" keeps the companion's own surfaces with the Mac's accent.
         val isNative = theme.atmosphere == CompanionTheme.NATIVE_ATMOSPHERE
-        val canvas = if (isNative) default.canvas else ThemeHex.parse(dark.canvas) ?: default.canvas
-        val card = if (isNative) default.card else ThemeHex.parse(dark.card) ?: default.card
-        val accent = ThemeHex.parse(dark.accent) ?: default.accent
-        val accentSecondary = ThemeHex.parse(dark.accentSecondary) ?: accent
+        val canvas = if (isNative || chosen == null) {
+            default.canvas
+        } else {
+            ThemeHex.parse(chosen.canvas) ?: default.canvas
+        }
+        val card = if (isNative || chosen == null) {
+            default.card
+        } else {
+            ThemeHex.parse(chosen.card) ?: default.card
+        }
+        val accent = ThemeHex.parse(accentSource?.accent) ?: default.accent
+        val accentSecondary = ThemeHex.parse(accentSource?.accentSecondary) ?: accent
         val useGradient = theme.dualTone && accent != accentSecondary
 
         return ThemePalette(
@@ -36,7 +60,8 @@ object ThemeResolver {
             onAccent = onAccent(accent, if (useGradient) accentSecondary else null),
             useGradient = useGradient,
             surfaceStyle = SurfaceStyle.fromWire(theme.surfaceStyle),
-            atmosphereName = theme.atmosphereName.takeIf { it.isNotBlank() }
+            atmosphereName = theme.atmosphereName.takeIf { it.isNotBlank() },
+            isLight = isLight
         )
     }
 

@@ -42,4 +42,12 @@ object CompanionHaptics {
         }
         view.performHapticFeedback(constant)
     }
+
+    fun performFeedback(view: View, kind: String) {
+        when (kind.lowercase()) {
+            "success" -> performOutcome(view, SaveHapticOutcome.SUCCESS)
+            "error" -> performOutcome(view, SaveHapticOutcome.FAILURE)
+            else -> performTap(view)
+        }
+    }
 }

@@ -155,7 +155,7 @@ public struct GlassIconButton: View {
                     .frame(width: size, height: size)
                     .overlay(
                         Circle()
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+                            .strokeBorder(AppColors.glassBorder, lineWidth: 0.75)
                     )
 
                 Image(systemName: systemImage)

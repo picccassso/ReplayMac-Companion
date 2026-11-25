@@ -102,6 +102,42 @@ final class ThemePaletteTests: XCTestCase {
         let palette = ThemeResolver.resolve(theme: theme(accent: "#6366F1", accentSecondary: "#F5C2E7"), matchMac: true)
         XCTAssertEqual(palette.onAccent, .nearBlack)
     }
+
+    func testLightAndSystemColorSchemeResolution() {
+        let dualTheme = CompanionTheme(
+            atmosphere: "deep_ocean",
+            atmosphereName: "Deep Ocean",
+            colorScheme: "light",
+            dualTone: false,
+            dark: CompanionThemePalette(canvas: "#0A101D", card: "#121C30", accent: "#38BDF8", accentSecondary: "#38BDF8"),
+            light: CompanionThemePalette(canvas: "#EEF4FA", card: "#FFFFFF", accent: "#0071E3", accentSecondary: "#0071E3")
+        )
+
+        let lightResolved = ThemeResolver.resolve(theme: dualTheme, matchMac: true, systemColorScheme: .dark)
+        XCTAssertTrue(lightResolved.isLight)
+        XCTAssertEqual(lightResolved.preferredColorScheme, .light)
+        XCTAssertEqual(lightResolved.canvas, ThemeRGB(hex: "#EEF4FA"))
+        XCTAssertEqual(lightResolved.card, ThemeRGB(hex: "#FFFFFF"))
+        XCTAssertEqual(lightResolved.accent, ThemeRGB(hex: "#0071E3"))
+
+        let systemTheme = CompanionTheme(
+            atmosphere: "deep_ocean",
+            atmosphereName: "Deep Ocean",
+            colorScheme: "system",
+            dualTone: false,
+            dark: dualTheme.dark,
+            light: dualTheme.light
+        )
+        let systemLight = ThemeResolver.resolve(theme: systemTheme, matchMac: true, systemColorScheme: .light)
+        XCTAssertTrue(systemLight.isLight)
+        XCTAssertNil(systemLight.preferredColorScheme)
+        XCTAssertEqual(systemLight.canvas, ThemeRGB(hex: "#EEF4FA"))
+
+        let systemDark = ThemeResolver.resolve(theme: systemTheme, matchMac: true, systemColorScheme: .dark)
+        XCTAssertFalse(systemDark.isLight)
+        XCTAssertNil(systemDark.preferredColorScheme)
+        XCTAssertEqual(systemDark.canvas, ThemeRGB(hex: "#0A101D"))
+    }
 }
 
 final class ThemeStoreTests: XCTestCase {

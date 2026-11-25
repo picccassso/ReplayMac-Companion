@@ -202,10 +202,13 @@ final class DemoCompanionStateTests: XCTestCase {
     func testVolumeIsClampedAndUnknownTargetsIgnored() {
         var state = makeState()
         state.setVolume(target: "microphone", volume: 1.7)
+        XCTAssertEqual(state.microphoneVolume, 1.7, accuracy: 0.001)
+
+        state.setVolume(target: "microphone", volume: 5.0)
         state.setVolume(target: "systemAudio", volume: -0.2)
         state.setVolume(target: "speakers", volume: 0.1)
 
-        XCTAssertEqual(state.microphoneVolume, 1)
+        XCTAssertEqual(state.microphoneVolume, 4.0, accuracy: 0.001)
         XCTAssertEqual(state.systemAudioVolume, 0)
     }
 

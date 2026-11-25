@@ -2,6 +2,7 @@ package com.replaymac.companion.data.network
 
 import android.os.Build
 import android.util.Log
+import com.replaymac.companion.BuildConfig
 import com.replaymac.companion.data.model.CompanionClientMessage
 import com.replaymac.companion.data.model.CompanionServerEvent
 import com.replaymac.companion.data.model.CompanionVolumeTargets
@@ -28,6 +29,7 @@ class CompanionWebSocketClient(
     private val secrets: PairingSecretStore,
     private val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}",
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO),
+    private val clientVersion: String = BuildConfig.VERSION_NAME,
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         // Keepalive; ReplayMac answers these frames itself, so no app-level ping is needed.
         .pingInterval(15, TimeUnit.SECONDS)
@@ -144,7 +146,13 @@ class CompanionWebSocketClient(
      */
     override fun resync(): Boolean {
         if (_connectionState.value !is ConnectionState.Connected) return false
-        return sendMessage(CompanionClientMessage.hello(deviceId = deviceId, deviceName = deviceName, clientVersion = "1.0.0"))
+        return sendMessage(
+            CompanionClientMessage.hello(
+                deviceId = deviceId,
+                deviceName = deviceName,
+                clientVersion = clientVersion
+            )
+        )
     }
 
     fun clearError() {
@@ -157,13 +165,25 @@ class CompanionWebSocketClient(
         val helloMsg = CompanionClientMessage.hello(
             deviceId = deviceId,
             deviceName = deviceName,
-            clientVersion = "1.0.0"
+            clientVersion = clientVersion
         )
         sendMessage(helloMsg)
     }
 
     override fun sendAction(actionName: String): Boolean {
         return sendMessage(CompanionClientMessage.action(actionName))
+    }
+
+    override fun saveReplayDuration(durationSeconds: Int): Boolean {
+        return sendMessage(CompanionClientMessage.saveReplayDuration(durationSeconds))
+    }
+
+    override fun subscribeAudioLevels(): Boolean {
+        return sendMessage(CompanionClientMessage.subscribeAudioLevels())
+    }
+
+    override fun unsubscribeAudioLevels(): Boolean {
+        return sendMessage(CompanionClientMessage.unsubscribeAudioLevels())
     }
 
     override fun getThumbnail(clipId: String): Boolean {
@@ -184,6 +204,27 @@ class CompanionWebSocketClient(
 
     override fun copyClip(clipId: String): Boolean {
         return sendMessage(CompanionClientMessage.copyClip(clipId))
+    }
+
+    override fun toggleClipFavorite(clipId: String): Boolean {
+        return sendMessage(CompanionClientMessage.toggleClipFavorite(clipId))
+    }
+
+    override fun updateClipMetadata(
+        clipId: String,
+        isFavorite: Boolean?,
+        tags: List<String>?,
+        note: String?
+    ): Boolean {
+        return sendMessage(CompanionClientMessage.updateClipMetadata(clipId, isFavorite, tags, note))
+    }
+
+    override fun renameClip(clipId: String, newName: String): Boolean {
+        return sendMessage(CompanionClientMessage.renameClip(clipId, newName))
+    }
+
+    override fun requestClipMedia(clipId: String): Boolean {
+        return sendMessage(CompanionClientMessage.requestClipMedia(clipId))
     }
 
     override fun setVolume(target: String, volume: Double): Boolean {
@@ -212,6 +253,14 @@ class CompanionWebSocketClient(
 
     override fun applyProfile(profileId: String): Boolean {
         return sendMessage(CompanionClientMessage.applyProfile(profileId))
+    }
+
+    override fun setCameraLayout(position: String?, size: String?): Boolean {
+        return sendMessage(CompanionClientMessage.setCameraLayout(position, size))
+    }
+
+    override fun pushToMute(active: Boolean): Boolean {
+        return sendMessage(CompanionClientMessage.pushToMute(active))
     }
 
     private fun sendMessage(msg: CompanionClientMessage): Boolean {

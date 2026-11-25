@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -124,6 +125,24 @@ fun RecentClipItem(
                     modifier = Modifier.size(24.dp)
                 )
             }
+
+            if (clip.isFavorite) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "Favourited",
+                        tint = AppColors.Warning,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
         }
 
         // Details
@@ -131,13 +150,27 @@ fun RecentClipItem(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                text = clip.filename.substringBeforeLast("."),
-                style = MaterialTheme.typography.titleSmall,
-                color = AppColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = clip.filename.substringBeforeLast("."),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = AppColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (clip.isFavorite && bitmap == null) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "Favourited",
+                        tint = AppColors.Warning,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
 
             Text(
                 text = clipDetailLine(clip),
@@ -146,6 +179,16 @@ fun RecentClipItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (clip.tags.isNotEmpty()) {
+                Text(
+                    text = clip.tags.joinToString(" · ") { "#$it" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppColors.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Icon(

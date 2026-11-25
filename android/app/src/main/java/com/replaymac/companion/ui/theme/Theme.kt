@@ -4,10 +4,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 
 /** The resolved theme colours, read by components through [AppTheme.palette]. */
@@ -27,26 +28,49 @@ fun ReplayMacCompanionTheme(
     content: @Composable () -> Unit
 ) {
     val animated = animatedPalette(palette)
-    val colorScheme = darkColorScheme(
-        primary = animated.accent,
-        onPrimary = animated.onAccent,
-        primaryContainer = animated.accentSecondary,
-        onPrimaryContainer = AppColors.TextPrimary,
-        secondary = animated.accentSecondary,
-        onSecondary = animated.onAccent,
-        error = AppColors.Danger,
-        onError = AppColors.TextPrimary,
-        errorContainer = AppColors.DangerContainer,
-        onErrorContainer = AppColors.Danger,
-        background = animated.canvas,
-        onBackground = AppColors.TextPrimary,
-        surface = animated.card,
-        onSurface = AppColors.TextPrimary,
-        surfaceVariant = animated.card,
-        onSurfaceVariant = AppColors.TextSecondary,
-        surfaceContainerHigh = animated.card,
-        outline = AppColors.GlassBorder
-    )
+    val colorScheme = if (animated.isLight) {
+        lightColorScheme(
+            primary = animated.accent,
+            onPrimary = animated.onAccent,
+            primaryContainer = animated.accentSecondary,
+            onPrimaryContainer = animated.textPrimary,
+            secondary = animated.accentSecondary,
+            onSecondary = animated.onAccent,
+            error = AppColors.Danger,
+            onError = Color.White,
+            errorContainer = AppColors.DangerContainer,
+            onErrorContainer = AppColors.Danger,
+            background = animated.canvas,
+            onBackground = animated.textPrimary,
+            surface = animated.card,
+            onSurface = animated.textPrimary,
+            surfaceVariant = animated.card,
+            onSurfaceVariant = animated.textSecondary,
+            surfaceContainerHigh = animated.card,
+            outline = animated.glassBorder
+        )
+    } else {
+        darkColorScheme(
+            primary = animated.accent,
+            onPrimary = animated.onAccent,
+            primaryContainer = animated.accentSecondary,
+            onPrimaryContainer = animated.textPrimary,
+            secondary = animated.accentSecondary,
+            onSecondary = animated.onAccent,
+            error = AppColors.Danger,
+            onError = Color.White,
+            errorContainer = AppColors.DangerContainer,
+            onErrorContainer = AppColors.Danger,
+            background = animated.canvas,
+            onBackground = animated.textPrimary,
+            surface = animated.card,
+            onSurface = animated.textPrimary,
+            surfaceVariant = animated.card,
+            onSurfaceVariant = animated.textSecondary,
+            surfaceContainerHigh = animated.card,
+            outline = animated.glassBorder
+        )
+    }
     CompositionLocalProvider(LocalThemePalette provides animated) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -69,6 +93,15 @@ private fun animatedPalette(palette: ThemePalette): ThemePalette {
         card = animate(palette.card, "themeCard"),
         accent = animate(palette.accent, "themeAccent"),
         accentSecondary = animate(palette.accentSecondary, "themeAccentSecondary"),
-        onAccent = animate(palette.onAccent, "themeOnAccent")
+        onAccent = animate(palette.onAccent, "themeOnAccent"),
+        textPrimary = animate(palette.textPrimary, "themeTextPrimary"),
+        textSecondary = animate(palette.textSecondary, "themeTextSecondary"),
+        textTertiary = animate(palette.textTertiary, "themeTextTertiary"),
+        surfaceGlass = animate(palette.surfaceGlass, "themeSurfaceGlass"),
+        surfaceGlassSubtle = animate(palette.surfaceGlassSubtle, "themeSurfaceGlassSubtle"),
+        glassBorder = animate(palette.glassBorder, "themeGlassBorder"),
+        glassBorderHighlight = animate(palette.glassBorderHighlight, "themeGlassBorderHighlight"),
+        separator = animate(palette.separator, "themeSeparator"),
+        indicatorIdle = animate(palette.indicatorIdle, "themeIndicatorIdle")
     )
 }

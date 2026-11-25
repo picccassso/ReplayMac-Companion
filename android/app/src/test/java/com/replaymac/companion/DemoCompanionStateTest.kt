@@ -215,7 +215,9 @@ class DemoCompanionStateTest {
 
     @Test
     fun volumeIsClampedAndUnknownTargetsAreIgnored() {
-        assertEquals(1.0, initial.setVolume(CompanionVolumeTargets.MICROPHONE, 1.7).microphoneVolume, 0.0)
+        assertEquals(1.7, initial.setVolume(CompanionVolumeTargets.MICROPHONE, 1.7).microphoneVolume, 0.0)
+        assertEquals(4.0, initial.setVolume(CompanionVolumeTargets.MICROPHONE, 5.2).microphoneVolume, 0.0)
+        assertEquals(1.0, initial.setVolume(CompanionVolumeTargets.SYSTEM_AUDIO, 1.7).systemAudioVolume, 0.0)
         assertEquals(0.0, initial.setVolume(CompanionVolumeTargets.SYSTEM_AUDIO, -0.4).systemAudioVolume, 0.0)
         assertEquals(0.35, initial.setVolume(CompanionVolumeTargets.SYSTEM_AUDIO, 0.35).systemAudioVolume, 0.0)
         assertEquals(initial, initial.setVolume("headphones", 0.2))
@@ -340,5 +342,31 @@ class DemoCompanionStateTest {
         assertEquals("#B4BEFE", mocha.dark?.accentSecondary)
 
         assertSame(initial, initial.selectAtmosphere("solarized"))
+    }
+
+    @Test
+    fun clipMetadataRenameQuickSaveAndCaptureTogglesUpdateSnapshot() {
+        val fav = initial.toggleClipFavorite("demo-clip-1")
+        assertTrue(fav.clip("demo-clip-1")!!.isFavorite)
+        assertFalse(fav.toggleClipFavorite("demo-clip-1").clip("demo-clip-1")!!.isFavorite)
+
+        val tagged = fav.updateClipMetadata("demo-clip-1", tags = listOf("Clutch", "Funny"), note = "Great match")
+        val clip1 = tagged.clip("demo-clip-1")!!
+        assertEquals(listOf("Clutch", "Funny"), clip1.tags)
+        assertEquals("Great match", clip1.note)
+
+        val renamed = tagged.renameClip("demo-clip-1", "Boss Fight")
+        assertEquals("Boss Fight.mp4", renamed.clip("demo-clip-1")!!.filename)
+
+        val quick15 = initial.saveReplayDuration(15).finishSave(now)
+        assertEquals(15.0, quick15.recentClips.first().duration!!, 0.0)
+
+        val captured = initial.toggleCursor().toggleAutoRecordGames().setCameraLayout("topLeft", "large").pushToMute(true)
+        val snap = captured.toSnapshot()
+        assertFalse(snap.showCursorInRecordings)
+        assertTrue(snap.autoRecordGamesEnabled)
+        assertEquals("topLeft", snap.cameraOverlayPosition)
+        assertEquals("large", snap.cameraOverlaySize)
+        assertTrue(snap.isMicrophoneMuted)
     }
 }

@@ -13,21 +13,24 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,30 +50,43 @@ import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.replaymac.companion.data.model.CompanionClipSummary
 import com.replaymac.companion.data.model.CompanionStateSnapshot
 import com.replaymac.companion.data.model.ConnectionState
+import com.replaymac.companion.data.repository.ActionFeedbackState
+import com.replaymac.companion.ui.components.AccentButton
+import com.replaymac.companion.ui.components.ActionFeedbackToast
 import com.replaymac.companion.ui.components.ActionTile
 import com.replaymac.companion.ui.components.DemoModeBanner
 import com.replaymac.companion.ui.components.DualProgressMeters
 import com.replaymac.companion.ui.components.GlassBackground
+import com.replaymac.companion.ui.components.GlassButton
 import com.replaymac.companion.ui.components.GlassButtonGroup
 import com.replaymac.companion.ui.components.GlassCard
+import com.replaymac.companion.ui.components.GlassDialog
 import com.replaymac.companion.ui.components.GroupIconButton
 import com.replaymac.companion.ui.components.RecentClipItem
 import com.replaymac.companion.ui.components.RowSeparator
@@ -80,8 +96,8 @@ import com.replaymac.companion.ui.components.glass
 import com.replaymac.companion.ui.components.glassPressable
 import com.replaymac.companion.ui.components.safeContentPadding
 import com.replaymac.companion.ui.theme.AppColors
-import com.replaymac.companion.ui.theme.AppTheme
 import com.replaymac.companion.ui.theme.AppRadii
+import com.replaymac.companion.ui.theme.AppTheme
 
 @Composable
 fun HomeScreen(
@@ -94,6 +110,7 @@ fun HomeScreen(
     onToggleKeepScreenAwake: () -> Unit,
     onDisconnect: () -> Unit,
     onSaveReplay: () -> Unit,
+    onSaveReplayDuration: (Int) -> Unit = {},
     onSaveExtendedReplay: () -> Unit,
     onToggleBuffer: () -> Unit,
     onToggleSession: () -> Unit,
@@ -105,6 +122,8 @@ fun HomeScreen(
     onOpenAudioMixer: () -> Unit = {},
     onOpenCaptureSetup: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
+    actionFeedback: ActionFeedbackState? = null,
+    onDismissActionFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
@@ -115,6 +134,8 @@ fun HomeScreen(
     val isCompact = if (isLandscape) isCompactLandscape else (screenWidthDp < 430)
     val serverName = (connectionState as? ConnectionState.Connected)?.serverName ?: "ReplayMac"
     val deviceName = (connectionState as? ConnectionState.Connected)?.deviceName
+    var showQuickSaveDialog by remember { mutableStateOf(false) }
+
     val onControl: (HomeControl) -> Unit = { control ->
         when (control) {
             HomeControl.SaveReplay -> onSaveReplay()
@@ -174,17 +195,29 @@ fun HomeScreen(
                                 onOpenCaptureSetup = onOpenCaptureSetup,
                                 modifier = Modifier.weight(if (isCompactLandscape) 0.88f else 1f)
                             )
-                            ControlGrid(
-                                snapshot = snapshot,
-                                columns = if (isCompactLandscape) 2 else 3,
-                                isCompact = isCompact,
-                                onControl = onControl,
-                                onOpenAudioMixer = onOpenAudioMixer,
-                                modifier = Modifier.weight(if (isCompactLandscape) 1.12f else 1.5f)
-                            )
+                            Column(
+                                modifier = Modifier.weight(if (isCompactLandscape) 1.12f else 1.5f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ControlGrid(
+                                    snapshot = snapshot,
+                                    columns = if (isCompactLandscape) 2 else 3,
+                                    isCompact = isCompact,
+                                    onControl = onControl,
+                                    onOpenAudioMixer = onOpenAudioMixer,
+                                    onOpenQuickSavePresets = { showQuickSaveDialog = true }
+                                )
+                                if (snapshot.isQuickSavePresetsAvailable) {
+                                    QuickSavePresetRow(
+                                        snapshot = snapshot,
+                                        onSaveReplay = onSaveReplay,
+                                        onSaveDuration = onSaveReplayDuration
+                                    )
+                                }
+                            }
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             StatusCard(
                                 snapshot = snapshot,
                                 onToggleBuffer = onToggleBuffer,
@@ -195,8 +228,16 @@ fun HomeScreen(
                                 columns = 2,
                                 isCompact = isCompact,
                                 onControl = onControl,
-                                onOpenAudioMixer = onOpenAudioMixer
+                                onOpenAudioMixer = onOpenAudioMixer,
+                                onOpenQuickSavePresets = { showQuickSaveDialog = true }
                             )
+                            if (snapshot.isQuickSavePresetsAvailable) {
+                                QuickSavePresetRow(
+                                    snapshot = snapshot,
+                                    onSaveReplay = onSaveReplay,
+                                    onSaveDuration = onSaveReplayDuration
+                                )
+                            }
                         }
                     }
                 }
@@ -210,6 +251,32 @@ fun HomeScreen(
                 }
             }
         }
+
+        ActionFeedbackToast(
+            feedback = actionFeedback,
+            onDismiss = onDismissActionFeedback,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = horizontalMargin, vertical = 10.dp)
+                .widthIn(max = 520.dp)
+        )
+    }
+
+    if (showQuickSaveDialog) {
+        QuickSavePresetsDialog(
+            defaultDurationSeconds = snapshot.bufferDurationSeconds,
+            canSave = snapshot.canSaveQuickReplay,
+            onSelectDefault = {
+                showQuickSaveDialog = false
+                onSaveReplay()
+            },
+            onSelectDuration = { secs ->
+                showQuickSaveDialog = false
+                onSaveReplayDuration(secs)
+            },
+            onDismiss = { showQuickSaveDialog = false }
+        )
     }
 }
 
@@ -286,15 +353,16 @@ private fun HomeTopBar(
 
 // ==================== Status ====================
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusCard(
     snapshot: CompanionStateSnapshot,
     onToggleBuffer: () -> Unit,
     onOpenCaptureSetup: () -> Unit = {},
-    onOpenAppearance: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val setupPillLabel = HomeControlLabels.setupPillLabel(snapshot)
+    val autoRecordLabel = HomeControlLabels.autoRecordStatusLabel(snapshot)
 
     GlassCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
@@ -320,6 +388,67 @@ private fun StatusCard(
                     )
                 }
                 BufferToggleButton(isRunning = snapshot.isRecording, onClick = onToggleBuffer)
+            }
+
+            if (autoRecordLabel != null) {
+                Spacer(Modifier.height(10.dp))
+                val isAutoRecordingActive = !snapshot.activeGameName.isNullOrBlank()
+                Row(
+                    modifier = Modifier
+                        .glass(
+                            CircleShape,
+                            if (isAutoRecordingActive) AppColors.SuccessContainer else AppColors.SurfaceGlassSubtle
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SportsEsports,
+                        contentDescription = null,
+                        tint = if (isAutoRecordingActive) AppColors.Success else AppColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = autoRecordLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isAutoRecordingActive) AppColors.Success else AppColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (snapshot.warnings.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    snapshot.warnings.forEach { warning ->
+                        Row(
+                            modifier = Modifier
+                                .glass(CircleShape, AppColors.Warning.copy(alpha = 0.16f))
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = "Warning",
+                                tint = AppColors.Warning,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = warning,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = AppColors.Warning,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
 
             if (setupPillLabel != null) {
@@ -422,6 +551,7 @@ private fun ControlGrid(
     onControl: (HomeControl) -> Unit,
     modifier: Modifier = Modifier,
     onOpenAudioMixer: () -> Unit = {},
+    onOpenQuickSavePresets: () -> Unit = {},
     isCompact: Boolean = false
 ) {
     val tiles = HomeControlLabels.tiles(snapshot)
@@ -435,6 +565,11 @@ private fun ControlGrid(
                 horizontalArrangement = Arrangement.spacedBy(spacing)
             ) {
                 row.forEach { spec ->
+                    val longClick = when {
+                        spec.hasSecondaryAction -> onOpenAudioMixer
+                        spec.control == HomeControl.SaveReplay && snapshot.isQuickSavePresetsAvailable -> onOpenQuickSavePresets
+                        else -> null
+                    }
                     ActionTile(
                         title = spec.title,
                         subtitle = spec.subtitle,
@@ -446,19 +581,145 @@ private fun ControlGrid(
                         isCompact = isCompact,
                         compactTitle = spec.compactTitle,
                         onSecondaryClick = if (spec.hasSecondaryAction) onOpenAudioMixer else null,
+                        onLongClick = longClick,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
-                // A tile left alone on the last row spans it, rather than
-                // sitting in half of it (the camera tile makes seven).
                 if (row.size > 1) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
+@Composable
+private fun QuickSavePresetRow(
+    snapshot: CompanionStateSnapshot,
+    onSaveReplay: () -> Unit,
+    onSaveDuration: (Int) -> Unit
+) {
+    val enabled = snapshot.canSaveQuickReplay
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(start = 2.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Timer,
+                contentDescription = null,
+                tint = AppColors.TextTertiary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "Quick Save",
+                style = MaterialTheme.typography.labelMedium,
+                color = AppColors.TextSecondary
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        QuickPresetChip(
+            label = "15s",
+            enabled = enabled,
+            onClick = { onSaveDuration(15) }
+        )
+        QuickPresetChip(
+            label = "60s",
+            enabled = enabled,
+            onClick = { onSaveDuration(60) }
+        )
+        QuickPresetChip(
+            label = "Default (${snapshot.bufferDurationSeconds}s)",
+            enabled = enabled,
+            onClick = onSaveReplay
+        )
+    }
+}
+
+@Composable
+private fun QuickPresetChip(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .glassPressable(onClick = onClick, enabled = enabled, shape = CircleShape)
+            .glass(CircleShape, AppColors.SurfaceGlassSubtle)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = AppColors.TextPrimary
+        )
+    }
+}
+
+@Composable
+private fun QuickSavePresetsDialog(
+    defaultDurationSeconds: Int,
+    canSave: Boolean,
+    onSelectDefault: () -> Unit,
+    onSelectDuration: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    GlassDialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .widthIn(max = 380.dp)
+                .glass(RoundedCornerShape(AppRadii.Large.dp), AppTheme.palette.surfaceElevated)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Quick-Save Replay",
+                style = MaterialTheme.typography.titleLarge,
+                color = AppColors.TextPrimary
+            )
+            Text(
+                text = "Choose how far back to save from the buffer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = AppColors.TextSecondary
+            )
+            AccentButton(
+                text = "Save Last 15s",
+                icon = Icons.Rounded.Download,
+                enabled = canSave,
+                onClick = { onSelectDuration(15) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            GlassButton(
+                text = "Save Last 60s",
+                icon = Icons.Rounded.History,
+                enabled = canSave,
+                onClick = { onSelectDuration(60) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            GlassButton(
+                text = "Default (${defaultDurationSeconds}s)",
+                enabled = canSave,
+                onClick = onSelectDefault,
+                modifier = Modifier.fillMaxWidth()
+            )
+            GlassButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                contentColor = AppColors.TextSecondary,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
 /** Material equivalents of the desktop's SF Symbols for each action. */
-private fun iconFor(control: HomeControl, snapshot: CompanionStateSnapshot): ImageVector = when (control) {
+internal fun iconFor(control: HomeControl, snapshot: CompanionStateSnapshot): ImageVector = when (control) {
     HomeControl.SaveReplay -> Icons.Rounded.Download
     HomeControl.SaveExtendedReplay -> Icons.Rounded.History
     HomeControl.ReplayBuffer -> if (snapshot.isRecording) Icons.Rounded.Pause else Icons.Rounded.PlayArrow

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LaptopMac
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.WifiOff
@@ -53,20 +54,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.replaymac.companion.data.model.ConnectionState
 import com.replaymac.companion.data.model.DiscoveredMac
 import com.replaymac.companion.data.model.PreviouslyConnectedItem
 import com.replaymac.companion.data.model.RememberedMac
+import com.replaymac.companion.data.network.CompanionWebSocketClient
 import com.replaymac.companion.ui.components.AccentButton
 import com.replaymac.companion.ui.components.AppInfoFooter
 import com.replaymac.companion.ui.components.GlassBackground
@@ -84,10 +86,18 @@ import com.replaymac.companion.ui.components.glass
 import com.replaymac.companion.ui.components.glassPressable
 import com.replaymac.companion.ui.components.safeContentPadding
 import com.replaymac.companion.ui.theme.AppColors
-import com.replaymac.companion.ui.theme.AppTheme
 import com.replaymac.companion.ui.theme.AppRadii
+import com.replaymac.companion.ui.theme.AppTheme
 
-private const val ADB_REVERSE_COMMAND = "adb reverse tcp:7375 tcp:7375"
+fun resolveUsbPort(manualPort: String): Int =
+    manualPort.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: CompanionWebSocketClient.DEFAULT_PORT
+
+fun adbReverseCommand(port: Int): String = if (port < 65535) {
+    val mediaPort = port + 1
+    "adb reverse tcp:$port tcp:$port && adb reverse tcp:$mediaPort tcp:$mediaPort"
+} else {
+    "adb reverse tcp:$port tcp:$port"
+}
 
 @Composable
 fun ConnectionScreen(
@@ -104,6 +114,7 @@ fun ConnectionScreen(
     onCancelConnection: () -> Unit,
     onDismissError: () -> Unit = {},
     onOpenTutorial: () -> Unit = {},
+    onOpenQrScanner: () -> Unit = {},
     previouslyConnectedItems: List<PreviouslyConnectedItem> = emptyList(),
     onConnectRemembered: (PreviouslyConnectedItem) -> Unit = {},
     onForgetMac: (RememberedMac) -> Unit = {},
@@ -112,6 +123,7 @@ fun ConnectionScreen(
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var macToForget by remember { mutableStateOf<RememberedMac?>(null) }
+    val usbPort = resolveUsbPort(manualPort)
 
     GlassBackground(modifier = modifier) {
         when (connectionState) {
@@ -136,12 +148,14 @@ fun ConnectionScreen(
                     isDiscovering = isDiscovering,
                     manualHost = manualHost,
                     manualPort = manualPort,
+                    usbPort = usbPort,
                     onManualHostChange = onManualHostChange,
                     onManualPortChange = onManualPortChange,
                     onConnect = onConnect,
                     onConnectRemembered = onConnectRemembered,
                     onPromptForget = { macToForget = it },
-                    onConnectAdbUsb = onConnectAdbUsb
+                    onConnectAdbUsb = onConnectAdbUsb,
+                    onOpenQrScanner = onOpenQrScanner
                 )
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().imePadding(),
@@ -156,7 +170,8 @@ fun ConnectionScreen(
                         ConnectionHeader(
                             isDiscovering = isDiscovering,
                             onRefresh = onRefreshDiscovery,
-                            onOpenTutorial = onOpenTutorial
+                            onOpenTutorial = onOpenTutorial,
+                            onOpenQrScanner = onOpenQrScanner
                         )
                     }
                     if (failure != null) {
@@ -172,6 +187,7 @@ fun ConnectionScreen(
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    sections.QrPairingBanner()
                                     sections.PreviouslyConnected()
                                     sections.Network()
                                     sections.Usb()
@@ -182,6 +198,7 @@ fun ConnectionScreen(
                             }
                         }
                     } else {
+                        item { sections.QrPairingBanner() }
                         item { sections.PreviouslyConnected() }
                         item { sections.Network() }
                         item { sections.Usb() }
@@ -250,13 +267,25 @@ private class ConnectionSections(
     val isDiscovering: Boolean,
     val manualHost: String,
     val manualPort: String,
+    val usbPort: Int,
     val onManualHostChange: (String) -> Unit,
     val onManualPortChange: (String) -> Unit,
     val onConnect: (String, String) -> Unit,
     val onConnectRemembered: (PreviouslyConnectedItem) -> Unit,
     val onPromptForget: (RememberedMac) -> Unit,
-    val onConnectAdbUsb: () -> Unit
+    val onConnectAdbUsb: () -> Unit,
+    val onOpenQrScanner: () -> Unit
 ) {
+    @Composable
+    fun QrPairingBanner() {
+        AccentButton(
+            text = "Scan QR Code",
+            icon = Icons.Rounded.QrCodeScanner,
+            onClick = onOpenQrScanner,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
     @Composable
     fun PreviouslyConnected() {
         if (previouslyConnectedItems.isEmpty()) return
@@ -295,7 +324,7 @@ private class ConnectionSections(
     @Composable
     fun Usb() {
         Section(title = "USB") {
-            UsbConnectionRows(onConnect = onConnectAdbUsb)
+            UsbConnectionRows(usbPort = usbPort, onConnect = onConnectAdbUsb)
         }
     }
 
@@ -333,7 +362,8 @@ private fun Section(
 private fun ConnectionHeader(
     isDiscovering: Boolean,
     onRefresh: () -> Unit,
-    onOpenTutorial: () -> Unit
+    onOpenTutorial: () -> Unit,
+    onOpenQrScanner: () -> Unit
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f).padding(start = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -346,6 +376,12 @@ private fun ConnectionHeader(
         }
         Spacer(Modifier.size(12.dp))
         GlassButtonGroup {
+            GroupIconButton(
+                icon = Icons.Rounded.QrCodeScanner,
+                contentDescription = "Scan QR code",
+                onClick = onOpenQrScanner,
+                tint = AppColors.TextSecondary
+            )
             GroupIconButton(
                 icon = Icons.AutoMirrored.Rounded.HelpOutline,
                 contentDescription = "Quick guide",
@@ -394,12 +430,20 @@ fun PreviouslyConnectedRow(
     onConnect: () -> Unit,
     onForget: () -> Unit
 ) {
+    val canRetry = item.onlineEndpoint != null || item.mac.networkEndpoint != null || item.mac.usbPort != null
+    val statusText = when {
+        item.isOnline -> item.onlineEndpoint?.let { "${it.host}:${it.port}" } ?: "Available on network"
+        item.mac.networkEndpoint != null -> "Offline · Try last IP"
+        item.mac.usbPort != null -> "Offline · Try USB"
+        else -> "Offline"
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .glassPressable(
                 onClick = onConnect,
-                enabled = item.isOnline,
+                enabled = canRetry,
                 shape = RoundedCornerShape(0.dp),
                 haptic = false
             )
@@ -433,11 +477,7 @@ fun PreviouslyConnectedRow(
                     size = 7.dp
                 )
                 Text(
-                    text = if (item.isOnline) {
-                        item.onlineEndpoint?.let { "${it.host}:${it.port}" } ?: "Available on network"
-                    } else {
-                        "Offline"
-                    },
+                    text = statusText,
                     style = MaterialTheme.typography.labelMedium,
                     color = AppColors.TextSecondary
                 )
@@ -459,7 +499,7 @@ fun PreviouslyConnectedRow(
         AccentButton(
             text = "Connect",
             onClick = onConnect,
-            enabled = item.isOnline,
+            enabled = canRetry,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 9.dp)
         )
     }
@@ -516,9 +556,10 @@ private fun SearchingRow(isSearching: Boolean) {
 }
 
 @Composable
-private fun UsbConnectionRows(onConnect: () -> Unit) {
+private fun UsbConnectionRows(usbPort: Int, onConnect: () -> Unit) {
     var showHelp by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val reverseCommand = adbReverseCommand(usbPort)
 
     Row(
         modifier = Modifier
@@ -531,7 +572,7 @@ private fun UsbConnectionRows(onConnect: () -> Unit) {
         Icon(Icons.Rounded.Usb, contentDescription = null, tint = AppColors.TextSecondary, modifier = Modifier.size(26.dp))
         Column(Modifier.weight(1f)) {
             Text("USB Cable", style = MaterialTheme.typography.titleSmall, color = AppColors.TextPrimary)
-            Text("Connects to 127.0.0.1:7375", style = MaterialTheme.typography.labelMedium, color = AppColors.TextSecondary)
+            Text("Connects to 127.0.0.1:$usbPort", style = MaterialTheme.typography.labelMedium, color = AppColors.TextSecondary)
         }
         Box(
             modifier = Modifier.size(40.dp).glassPressable(onClick = { showHelp = !showHelp }, shape = CircleShape),
@@ -564,7 +605,7 @@ private fun UsbConnectionRows(onConnect: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = ADB_REVERSE_COMMAND,
+                        text = reverseCommand,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = AppTheme.palette.accent,
                         modifier = Modifier.weight(1f)
@@ -572,7 +613,7 @@ private fun UsbConnectionRows(onConnect: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .glassPressable(onClick = { clipboard.setText(AnnotatedString(ADB_REVERSE_COMMAND)) }, shape = CircleShape),
+                            .glassPressable(onClick = { clipboard.setText(AnnotatedString(reverseCommand)) }, shape = CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy command", tint = AppColors.TextSecondary, modifier = Modifier.size(17.dp))

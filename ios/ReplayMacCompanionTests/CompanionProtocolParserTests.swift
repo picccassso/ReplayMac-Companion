@@ -384,4 +384,142 @@ final class CompanionProtocolParserTests: XCTestCase {
         XCTAssertTrue(snapshot.isCameraOverlayEnabled)
         XCTAssertTrue(snapshot.isCameraOverlayAvailable)
     }
+
+    func testParseProtocolV2SnapshotFieldsAndSafeDefaults() {
+        let minimalJson = """
+        {"type":"state_snapshot","microphoneVolume":0.7}
+        """
+        guard case .snapshot(let minimal) = CompanionProtocolParser.parse(minimalJson) else {
+            return XCTFail("Expected .snapshot event")
+        }
+        XCTAssertEqual(minimal.microphoneGain, 0.7, accuracy: 0.001)
+        XCTAssertEqual(minimal.microphoneGainMax, 1.0, accuracy: 0.001)
+        XCTAssertTrue(minimal.isExtendedReplayAvailable)
+        XCTAssertTrue(minimal.isSessionRecordingAvailable)
+        XCTAssertTrue(minimal.isAudioMixingAvailable)
+        XCTAssertTrue(minimal.isQuickSavePresetsAvailable)
+        XCTAssertTrue(minimal.isCaptureProfilesAvailable)
+        XCTAssertFalse(minimal.isAutoRecordGamesAvailable)
+        XCTAssertFalse(minimal.autoRecordGamesEnabled)
+        XCTAssertNil(minimal.activeGameName)
+        XCTAssertTrue(minimal.showCursorInRecordings)
+        XCTAssertNil(minimal.cameraOverlayPosition)
+        XCTAssertNil(minimal.cameraOverlaySize)
+        XCTAssertTrue(minimal.warnings.isEmpty)
+
+        let fullJson = """
+        {
+            "type": "state_snapshot",
+            "microphoneVolume": 0.8,
+            "microphoneGain": 2.4,
+            "microphoneGainMax": 4.0,
+            "isExtendedReplayAvailable": false,
+            "isSessionRecordingAvailable": false,
+            "isAudioMixingAvailable": false,
+            "isQuickSavePresetsAvailable": false,
+            "isCaptureProfilesAvailable": false,
+            "isAutoRecordGamesAvailable": true,
+            "autoRecordGamesEnabled": true,
+            "activeGameName": "Hades II",
+            "showCursorInRecordings": false,
+            "cameraOverlayPosition": "topRight",
+            "cameraOverlaySize": "large",
+            "warnings": ["External drive disconnected", "Microphone stalled"],
+            "recentClips": [
+                {
+                    "id": "c1",
+                    "filename": "Clip.mp4",
+                    "isFavorite": true,
+                    "tags": ["Clutch", "Highlight"],
+                    "note": "Final boss clear"
+                }
+            ]
+        }
+        """
+        guard case .snapshot(let full) = CompanionProtocolParser.parse(fullJson) else {
+            return XCTFail("Expected .snapshot event")
+        }
+        XCTAssertEqual(full.microphoneGain, 2.4, accuracy: 0.001)
+        XCTAssertEqual(full.microphoneGainMax, 4.0, accuracy: 0.001)
+        XCTAssertFalse(full.isExtendedReplayAvailable)
+        XCTAssertFalse(full.isSessionRecordingAvailable)
+        XCTAssertFalse(full.isAudioMixingAvailable)
+        XCTAssertFalse(full.isQuickSavePresetsAvailable)
+        XCTAssertFalse(full.isCaptureProfilesAvailable)
+        XCTAssertTrue(full.isAutoRecordGamesAvailable)
+        XCTAssertTrue(full.autoRecordGamesEnabled)
+        XCTAssertEqual(full.activeGameName, "Hades II")
+        XCTAssertFalse(full.showCursorInRecordings)
+        XCTAssertEqual(full.cameraOverlayPosition, "topRight")
+        XCTAssertEqual(full.cameraOverlaySize, "large")
+        XCTAssertEqual(full.warnings, ["External drive disconnected", "Microphone stalled"])
+        XCTAssertEqual(full.recentClips.first?.isFavorite, true)
+        XCTAssertEqual(full.recentClips.first?.tags, ["Clutch", "Highlight"])
+        XCTAssertEqual(full.recentClips.first?.note, "Final boss clear")
+    }
+
+    func testParseNewServerEventsAndMediaURL() {
+        let levelsJson = #"{"type":"audio_levels","microphone":0.42,"systemAudio":0.65}"#
+        guard case .audioLevels(let levels) = CompanionProtocolParser.parse(levelsJson) else {
+            return XCTFail("Expected .audioLevels")
+        }
+        XCTAssertEqual(levels.microphone, 0.42, accuracy: 0.001)
+        XCTAssertEqual(levels.systemAudio, 0.65, accuracy: 0.001)
+
+        let feedbackJson = #"{"type":"action_feedback","kind":"error","title":"Save failed","message":"Disk full"}"#
+        guard case .actionFeedback(let feedback) = CompanionProtocolParser.parse(feedbackJson) else {
+            return XCTFail("Expected .actionFeedback")
+        }
+        XCTAssertEqual(feedback.parsedKind, .error)
+        XCTAssertEqual(feedback.title, "Save failed")
+        XCTAssertEqual(feedback.message, "Disk full")
+
+        let mediaJson = #"{"type":"clip_media_response","clipId":"clip-1","httpPort":7376,"token":"abc123","filename":"Replay.mp4","fileSize":123456,"mimeType":"video/mp4","error":null}"#
+        guard case .clipMedia(let media) = CompanionProtocolParser.parse(mediaJson) else {
+            return XCTFail("Expected .clipMedia")
+        }
+        XCTAssertEqual(media.mediaURL(connectedHost: "192.168.1.50")?.absoluteString, "http://192.168.1.50:7376/clips/clip-1?token=abc123")
+        XCTAssertEqual(media.mediaURL(connectedHost: "fe80::1%en0")?.absoluteString, "http://[fe80::1]:7376/clips/clip-1?token=abc123")
+    }
+
+    func testEncodeNewClientMessagesAndMicBoostVolume() throws {
+        XCTAssertEqual(CompanionClientMessage.setVolume(target: "microphone", volume: 2.75, maxGain: 4.0).volume ?? 0, 2.75, accuracy: 0.001)
+        XCTAssertEqual(CompanionClientMessage.setVolume(target: "microphone", volume: 5.0, maxGain: 4.0).volume ?? 0, 4.0, accuracy: 0.001)
+        XCTAssertEqual(CompanionClientMessage.setVolume(target: "systemAudio", volume: 2.5).volume ?? 0, 1.0, accuracy: 0.001)
+
+        let durationJson = try CompanionProtocolParser.encodeClientMessage(.saveReplayDuration(15))
+        XCTAssertTrue(durationJson.contains(#""type":"save_replay_duration""#))
+        XCTAssertTrue(durationJson.contains(#""durationSeconds":15"#))
+
+        let subJson = try CompanionProtocolParser.encodeClientMessage(.subscribeAudioLevels())
+        XCTAssertTrue(subJson.contains(#""type":"subscribe_audio_levels""#))
+
+        let unsubJson = try CompanionProtocolParser.encodeClientMessage(.unsubscribeAudioLevels())
+        XCTAssertTrue(unsubJson.contains(#""type":"unsubscribe_audio_levels""#))
+
+        let favJson = try CompanionProtocolParser.encodeClientMessage(.toggleClipFavorite("c1"))
+        XCTAssertTrue(favJson.contains(#""type":"toggle_clip_favorite""#))
+        XCTAssertTrue(favJson.contains(#""clipId":"c1""#))
+
+        let metaJson = try CompanionProtocolParser.encodeClientMessage(.updateClipMetadata(clipId: "c1", isFavorite: true, tags: ["Clutch"], note: "Nice"))
+        XCTAssertTrue(metaJson.contains(#""type":"update_clip_metadata""#))
+        XCTAssertTrue(metaJson.contains(#""note":"Nice""#))
+
+        let renameJson = try CompanionProtocolParser.encodeClientMessage(.renameClip(clipId: "c1", newName: "Ace"))
+        XCTAssertTrue(renameJson.contains(#""type":"rename_clip""#))
+        XCTAssertTrue(renameJson.contains(#""newName":"Ace""#))
+
+        let camJson = try CompanionProtocolParser.encodeClientMessage(.setCameraLayout(position: "topLeft", size: "small"))
+        XCTAssertTrue(camJson.contains(#""type":"set_camera_layout""#))
+        XCTAssertTrue(camJson.contains(#""position":"topLeft""#))
+        XCTAssertTrue(camJson.contains(#""size":"small""#))
+
+        let ptmJson = try CompanionProtocolParser.encodeClientMessage(.pushToMute(active: true))
+        XCTAssertTrue(ptmJson.contains(#""type":"push_to_mute""#))
+        XCTAssertTrue(ptmJson.contains(#""active":true"#))
+
+        let reqMediaJson = try CompanionProtocolParser.encodeClientMessage(.requestClipMedia("c1"))
+        XCTAssertTrue(reqMediaJson.contains(#""type":"request_clip_media""#))
+        XCTAssertTrue(reqMediaJson.contains(#""clipId":"c1""#))
+    }
 }

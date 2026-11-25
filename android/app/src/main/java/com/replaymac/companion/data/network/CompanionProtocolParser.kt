@@ -1,8 +1,11 @@
 package com.replaymac.companion.data.network
 
+import com.replaymac.companion.data.model.CompanionActionFeedbackMessage
+import com.replaymac.companion.data.model.CompanionAudioLevelsMessage
 import com.replaymac.companion.data.model.CompanionAuthChallenge
 import com.replaymac.companion.data.model.CompanionAuthResponse
 import com.replaymac.companion.data.model.CompanionClientMessage
+import com.replaymac.companion.data.model.CompanionClipMediaResponse
 import com.replaymac.companion.data.model.CompanionErrorMessage
 import com.replaymac.companion.data.model.CompanionServerEvent
 import com.replaymac.companion.data.model.CompanionStateSnapshot
@@ -12,6 +15,7 @@ import com.replaymac.companion.data.model.CompanionThemePalette
 import com.replaymac.companion.data.model.CompanionThumbnailResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -30,11 +34,16 @@ object CompanionProtocolParser {
 
     /**
      * The theme is read on its own and leniently, so a malformed one gives
-     * null instead of losing the whole snapshot.
+     * null instead of losing the whole snapshot. Null `microphoneGain` is
+     * dropped before decoding so it falls back to `microphoneVolume`.
      */
     fun parseStateSnapshot(root: JsonObject): CompanionStateSnapshot {
-        val withoutTheme = JsonObject(root - "theme")
-        return json.decodeFromJsonElement<CompanionStateSnapshot>(withoutTheme)
+        val sanitized = JsonObject(
+            root.filterKeys { key ->
+                key != "theme" && !(key == "microphoneGain" && root[key] is JsonNull)
+            }
+        )
+        return json.decodeFromJsonElement<CompanionStateSnapshot>(sanitized)
             .copy(theme = parseTheme(root["theme"]))
     }
 
@@ -95,6 +104,18 @@ object CompanionProtocolParser {
                 "thumbnail_response" -> {
                     val resp = json.decodeFromJsonElement<CompanionThumbnailResponse>(root)
                     CompanionServerEvent.Thumbnail(resp.clipId, resp.thumbnailBase64)
+                }
+                "audio_levels" -> {
+                    val levels = json.decodeFromJsonElement<CompanionAudioLevelsMessage>(root)
+                    CompanionServerEvent.AudioLevels(levels.microphone, levels.systemAudio)
+                }
+                "action_feedback" -> {
+                    val feedback = json.decodeFromJsonElement<CompanionActionFeedbackMessage>(root)
+                    CompanionServerEvent.ActionFeedback(feedback.kind, feedback.title, feedback.message)
+                }
+                "clip_media_response" -> {
+                    val media = json.decodeFromJsonElement<CompanionClipMediaResponse>(root)
+                    CompanionServerEvent.ClipMedia(media)
                 }
                 "pong" -> CompanionServerEvent.Pong
                 "error" -> {

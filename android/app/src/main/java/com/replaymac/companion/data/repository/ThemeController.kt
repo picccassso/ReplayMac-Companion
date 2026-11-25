@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class ThemeController(private val store: ThemeStore) {
     private var theme: CompanionTheme? = null
     private var isDemo = false
+    private var isSystemDark = true
     /** The theme last written for a Mac, so repeated snapshots don't rewrite it. */
     private var lastSaved: Pair<String, CompanionTheme>? = null
 
@@ -66,6 +67,14 @@ class ThemeController(private val store: ThemeStore) {
         publish()
     }
 
+    @Synchronized
+    fun setSystemDark(isDark: Boolean) {
+        if (this.isSystemDark != isDark) {
+            this.isSystemDark = isDark
+            publish()
+        }
+    }
+
     private fun apply(theme: CompanionTheme?, demo: Boolean) {
         this.theme = theme
         isDemo = demo
@@ -73,6 +82,10 @@ class ThemeController(private val store: ThemeStore) {
     }
 
     private fun publish() {
-        _palette.value = ThemeResolver.resolve(theme, matchMac = isDemo || _matchMac.value)
+        _palette.value = ThemeResolver.resolve(
+            theme = theme,
+            matchMac = isDemo || _matchMac.value,
+            isSystemDark = isSystemDark
+        )
     }
 }

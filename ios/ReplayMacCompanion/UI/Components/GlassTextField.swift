@@ -34,7 +34,7 @@ public struct GlassTextField: View {
 
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: AppRadii.small, style: .continuous)
-                    .fill(palette.canvasColor.opacity(0.55))
+                    .fill(palette.isLight ? palette.cardColor.opacity(0.92) : palette.canvasColor.opacity(0.55))
 
                 RoundedRectangle(cornerRadius: AppRadii.small, style: .continuous)
                     .strokeBorder(isFocused ? palette.accentColor : AppColors.glassBorder, lineWidth: 1)

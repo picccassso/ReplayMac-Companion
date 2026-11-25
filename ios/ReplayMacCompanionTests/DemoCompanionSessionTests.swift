@@ -187,4 +187,39 @@ final class DemoCompanionSessionTests: XCTestCase {
 
         XCTAssertEqual(session.currentState?.clips.count, 3)
     }
+
+    func testClipMetadataRenameAndLiveAudioLevelsInDemo() {
+        session.start()
+        XCTAssertTrue(session.toggleClipFavorite("demo-clip-1"))
+        XCTAssertTrue(session.updateClipMetadata(clipId: "demo-clip-1", isFavorite: nil, tags: ["Clutch", "Highlight"], note: "Great round"))
+        XCTAssertTrue(session.renameClip(clipId: "demo-clip-1", newName: "Clutch Play"))
+
+        let updatedClip = lastSnapshot?.recentClips.first { $0.id == "demo-clip-1" }
+        XCTAssertEqual(updatedClip?.isFavorite, true)
+        XCTAssertEqual(updatedClip?.tags, ["Clutch", "Highlight"])
+        XCTAssertEqual(updatedClip?.note, "Great round")
+        XCTAssertEqual(updatedClip?.filename, "Clutch Play.mp4")
+
+        XCTAssertTrue(session.setVolume(target: "microphone", volume: 2.5, maxGain: 4.0))
+        XCTAssertEqual(lastSnapshot?.microphoneGain ?? 0, 2.5, accuracy: 0.001)
+
+        XCTAssertTrue(session.pushToMute(active: true))
+        XCTAssertEqual(lastSnapshot?.isMicrophoneMuted, true)
+        XCTAssertTrue(session.pushToMute(active: false))
+        XCTAssertEqual(lastSnapshot?.isMicrophoneMuted, false)
+
+        XCTAssertTrue(session.subscribeAudioLevels())
+        scheduler.advance(by: 0.25)
+        XCTAssertTrue(events.contains { if case .audioLevels = $0 { return true } else { return false } })
+        XCTAssertTrue(session.unsubscribeAudioLevels())
+
+        XCTAssertTrue(session.requestClipMedia("demo-clip-1"))
+        scheduler.advance(by: 0.3)
+        XCTAssertTrue(events.contains {
+            if case .clipMedia(let media) = $0 {
+                return media.clipId == "demo-clip-1" && media.error != nil
+            }
+            return false
+        })
+    }
 }

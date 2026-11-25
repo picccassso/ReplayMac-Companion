@@ -36,6 +36,8 @@
     </array>
     <key>NSLocalNetworkUsageDescription</key>
     <string>ReplayCap Companion finds and connects to ReplayCap on your Mac over your local network.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>ReplayCap Companion uses the camera to scan pairing QR codes from ReplayCap on your Mac.</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

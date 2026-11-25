@@ -1,6 +1,5 @@
 package com.replaymac.companion.data.model
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -17,7 +16,15 @@ public data class CompanionClientMessage(
     val target: String? = null,
     val volume: Double? = null,
     val displayId: String? = null,
-    val profileId: String? = null
+    val profileId: String? = null,
+    val durationSeconds: Int? = null,
+    val isFavorite: Boolean? = null,
+    val tags: List<String>? = null,
+    val note: String? = null,
+    val newName: String? = null,
+    val position: String? = null,
+    val size: String? = null,
+    val active: Boolean? = null
 ) {
     companion object {
         fun hello(deviceId: String, deviceName: String, clientVersion: String = "1.0.0"): CompanionClientMessage {
@@ -40,6 +47,22 @@ public data class CompanionClientMessage(
                 type = "action",
                 action = actionName
             )
+        }
+
+        fun saveReplayDuration(durationSeconds: Int): CompanionClientMessage {
+            return CompanionClientMessage(
+                type = "save_replay_duration",
+                action = "save_replay_duration",
+                durationSeconds = durationSeconds
+            )
+        }
+
+        fun subscribeAudioLevels(): CompanionClientMessage {
+            return CompanionClientMessage(type = "subscribe_audio_levels")
+        }
+
+        fun unsubscribeAudioLevels(): CompanionClientMessage {
+            return CompanionClientMessage(type = "unsubscribe_audio_levels")
         }
 
         fun getThumbnail(clipId: String): CompanionClientMessage {
@@ -82,12 +105,50 @@ public data class CompanionClientMessage(
             )
         }
 
-        fun setVolume(target: String, volume: Double): CompanionClientMessage {
+        fun toggleClipFavorite(clipId: String): CompanionClientMessage {
+            return CompanionClientMessage(
+                type = "toggle_clip_favorite",
+                clipId = clipId
+            )
+        }
+
+        fun updateClipMetadata(
+            clipId: String,
+            isFavorite: Boolean? = null,
+            tags: List<String>? = null,
+            note: String? = null
+        ): CompanionClientMessage {
+            return CompanionClientMessage(
+                type = "update_clip_metadata",
+                clipId = clipId,
+                isFavorite = isFavorite,
+                tags = tags,
+                note = note
+            )
+        }
+
+        fun renameClip(clipId: String, newName: String): CompanionClientMessage {
+            return CompanionClientMessage(
+                type = "rename_clip",
+                clipId = clipId,
+                newName = newName
+            )
+        }
+
+        fun requestClipMedia(clipId: String): CompanionClientMessage {
+            return CompanionClientMessage(
+                type = "request_clip_media",
+                clipId = clipId
+            )
+        }
+
+        fun setVolume(target: String, volume: Double, maxVolume: Double? = null): CompanionClientMessage {
+            val upper = maxVolume ?: if (target == CompanionVolumeTargets.MICROPHONE) 4.0 else 1.0
             return CompanionClientMessage(
                 type = "set_volume",
                 action = "set_volume",
                 target = target,
-                volume = volume.coerceIn(0.0, 1.0)
+                volume = volume.coerceIn(0.0, maxOf(1.0, upper))
             )
         }
 
@@ -121,6 +182,21 @@ public data class CompanionClientMessage(
                 profileId = profileId
             )
         }
+
+        fun setCameraLayout(position: String? = null, size: String? = null): CompanionClientMessage {
+            return CompanionClientMessage(
+                type = "set_camera_layout",
+                position = position,
+                size = size
+            )
+        }
+
+        fun pushToMute(active: Boolean): CompanionClientMessage {
+            return CompanionClientMessage(
+                type = "push_to_mute",
+                active = active
+            )
+        }
     }
 }
 
@@ -136,6 +212,8 @@ object CompanionActions {
     const val TOGGLE_MICROPHONE = "toggleMicrophone"
     const val TOGGLE_SYSTEM_AUDIO = "toggleSystemAudio"
     const val TOGGLE_CAMERA = "toggleCamera"
+    const val TOGGLE_CURSOR = "toggleCursor"
+    const val TOGGLE_AUTO_RECORD_GAMES = "toggleAutoRecordGames"
 }
 
 /** The `target` of a set_volume message. */
@@ -180,7 +258,10 @@ data class CompanionClipSummary(
     val savedAt: Double = 0.0,
     val duration: Double? = null,
     val fileSize: Long? = null,
-    val hasThumbnail: Boolean = false
+    val hasThumbnail: Boolean = false,
+    val isFavorite: Boolean = false,
+    val tags: List<String> = emptyList(),
+    val note: String = ""
 )
 
 @Serializable
@@ -231,6 +312,8 @@ data class CompanionStateSnapshot(
     val isSystemAudioEnabled: Boolean = true,
     val isSystemAudioMuted: Boolean = false,
     val microphoneVolume: Double = 1.0,
+    val microphoneGain: Double = microphoneVolume,
+    val microphoneGainMax: Double = 1.0,
     val systemAudioVolume: Double = 1.0,
     val perAppAudioEnabled: Boolean = false,
     /** Whether the Mac is adding the camera to recordings. Absent from Macs that predate the camera overlay; read as off. */
@@ -241,6 +324,18 @@ data class CompanionStateSnapshot(
      * only shown when this is true. Absent from older Macs; read as false.
      */
     val isCameraOverlayAvailable: Boolean = false,
+    val isExtendedReplayAvailable: Boolean = true,
+    val isSessionRecordingAvailable: Boolean = true,
+    val isAudioMixingAvailable: Boolean = true,
+    val isQuickSavePresetsAvailable: Boolean = true,
+    val isCaptureProfilesAvailable: Boolean = true,
+    val isAutoRecordGamesAvailable: Boolean = false,
+    val autoRecordGamesEnabled: Boolean = false,
+    val activeGameName: String? = null,
+    val showCursorInRecordings: Boolean = true,
+    val cameraOverlayPosition: String? = null,
+    val cameraOverlaySize: String? = null,
+    val warnings: List<String> = emptyList(),
     val audioApps: List<CompanionAudioApp> = emptyList(),
     val displays: List<CompanionDisplayInfo> = emptyList(),
     val profiles: List<CompanionProfileSummary> = emptyList(),
@@ -273,7 +368,10 @@ data class CompanionStateSnapshot(
         get() = profiles.firstOrNull { it.isActive }?.name
 
     val hasCaptureSetupOptions: Boolean
-        get() = displays.isNotEmpty() || profiles.isNotEmpty()
+        get() = displays.isNotEmpty() ||
+            (isCaptureProfilesAvailable && profiles.isNotEmpty()) ||
+            isAutoRecordGamesAvailable ||
+            isCameraOverlayAvailable
 
     /** This state with a telemetry tick's timers and buffer figures; everything else, the theme included, is kept. */
     fun applying(tick: CompanionTelemetryTick): CompanionStateSnapshot = copy(
@@ -302,6 +400,33 @@ data class CompanionThumbnailResponse(
     val type: String = "thumbnail_response",
     val clipId: String,
     val thumbnailBase64: String? = null
+)
+
+@Serializable
+data class CompanionAudioLevelsMessage(
+    val type: String = "audio_levels",
+    val microphone: Double = 0.0,
+    val systemAudio: Double = 0.0
+)
+
+@Serializable
+data class CompanionActionFeedbackMessage(
+    val type: String = "action_feedback",
+    val kind: String = "info",
+    val title: String = "",
+    val message: String = ""
+)
+
+@Serializable
+data class CompanionClipMediaResponse(
+    val type: String = "clip_media_response",
+    val clipId: String,
+    val httpPort: Int = 0,
+    val token: String? = null,
+    val filename: String? = null,
+    val fileSize: Long? = null,
+    val mimeType: String? = null,
+    val error: String? = null
 )
 
 @Serializable

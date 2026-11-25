@@ -53,12 +53,17 @@ public struct GlassPanelModifier: ViewModifier {
         if tint == nil {
             switch palette.surfaceStyle {
             case .glass:
-                break
+                if palette.isLight {
+                    return AnyShapeStyle(AppColors.glassBorder)
+                }
             case .tintedGlass:
                 return AnyShapeStyle(palette.accentColor.opacity(0.24 * rimAlpha))
             case .matte:
-                return AnyShapeStyle(Color.white.opacity(0.09 * rimAlpha))
+                return AnyShapeStyle((palette.isLight ? Color.black : Color.white).opacity(0.09 * rimAlpha))
             }
+        }
+        if palette.isLight {
+            return AnyShapeStyle(Color.black.opacity(0.09 * rimAlpha))
         }
         return AnyShapeStyle(LinearGradient(
             colors: [

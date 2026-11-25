@@ -427,5 +427,92 @@ class CompanionStateParserTest {
         assertTrue(snapshot.profiles.isEmpty())
         assertEquals(0, snapshot.mutedAudioAppsCount)
         assertFalse(snapshot.hasCaptureSetupOptions)
+        assertEquals(1.0, snapshot.microphoneGain, 0.001)
+        assertEquals(1.0, snapshot.microphoneGainMax, 0.001)
+        assertTrue(snapshot.isExtendedReplayAvailable)
+        assertTrue(snapshot.isSessionRecordingAvailable)
+        assertTrue(snapshot.isAudioMixingAvailable)
+        assertTrue(snapshot.isQuickSavePresetsAvailable)
+        assertTrue(snapshot.isCaptureProfilesAvailable)
+        assertFalse(snapshot.isAutoRecordGamesAvailable)
+        assertTrue(snapshot.showCursorInRecordings)
+        assertTrue(snapshot.warnings.isEmpty())
+    }
+
+    @Test
+    fun parsesV2AdditiveSnapshotFieldsAndDefaultsMicrophoneGainToMicrophoneVolume() {
+        val absentGainJson = """
+            {
+                "type": "state_snapshot",
+                "microphoneVolume": 0.42,
+                "microphoneGain": null,
+                "microphoneGainMax": 4.0,
+                "isExtendedReplayAvailable": false,
+                "isSessionRecordingAvailable": false,
+                "isAudioMixingAvailable": false,
+                "isQuickSavePresetsAvailable": false,
+                "isCaptureProfilesAvailable": false,
+                "isAutoRecordGamesAvailable": true,
+                "autoRecordGamesEnabled": true,
+                "activeGameName": "Hades II",
+                "showCursorInRecordings": false,
+                "cameraOverlayPosition": "topRight",
+                "cameraOverlaySize": "large",
+                "warnings": ["Critical memory pressure", "Microphone stalled"],
+                "recentClips": [
+                    {
+                        "id": "c-1",
+                        "filename": "Clutch.mp4",
+                        "isFavorite": true,
+                        "tags": ["Clutch", "Highlight"],
+                        "note": "Boss win"
+                    }
+                ]
+            }
+        """.trimIndent()
+
+        val event = CompanionProtocolParser.parse(absentGainJson) as CompanionServerEvent.Snapshot
+        val snap = event.snapshot
+        assertEquals(0.42, snap.microphoneGain, 0.0001)
+        assertEquals(4.0, snap.microphoneGainMax, 0.0001)
+        assertFalse(snap.isExtendedReplayAvailable)
+        assertFalse(snap.isSessionRecordingAvailable)
+        assertFalse(snap.isAudioMixingAvailable)
+        assertFalse(snap.isQuickSavePresetsAvailable)
+        assertFalse(snap.isCaptureProfilesAvailable)
+        assertTrue(snap.isAutoRecordGamesAvailable)
+        assertTrue(snap.autoRecordGamesEnabled)
+        assertEquals("Hades II", snap.activeGameName)
+        assertFalse(snap.showCursorInRecordings)
+        assertEquals("topRight", snap.cameraOverlayPosition)
+        assertEquals("large", snap.cameraOverlaySize)
+        assertEquals(listOf("Critical memory pressure", "Microphone stalled"), snap.warnings)
+
+        val clip = snap.recentClips.single()
+        assertTrue(clip.isFavorite)
+        assertEquals(listOf("Clutch", "Highlight"), clip.tags)
+        assertEquals("Boss win", clip.note)
+    }
+
+    @Test
+    fun parsesAudioLevelsActionFeedbackAndClipMediaResponses() {
+        val levels = CompanionProtocolParser.parse("""{"type":"audio_levels","microphone":0.42,"systemAudio":0.65}""")
+        assertEquals(CompanionServerEvent.AudioLevels(0.42, 0.65), levels)
+
+        val feedback = CompanionProtocolParser.parse(
+            """{"type":"action_feedback","kind":"error","title":"Rename Failed","message":"File already exists"}"""
+        )
+        assertEquals(CompanionServerEvent.ActionFeedback("error", "Rename Failed", "File already exists"), feedback)
+
+        val media = CompanionProtocolParser.parse(
+            """{"type":"clip_media_response","clipId":"c-1","httpPort":7376,"token":"tok-abc","filename":"clip.mp4","fileSize":123456,"mimeType":"video/mp4","error":null}"""
+        ) as CompanionServerEvent.ClipMedia
+        assertEquals("c-1", media.response.clipId)
+        assertEquals(7376, media.response.httpPort)
+        assertEquals("tok-abc", media.response.token)
+        assertEquals("clip.mp4", media.response.filename)
+        assertEquals(123456L, media.response.fileSize)
+        assertEquals("video/mp4", media.response.mimeType)
+        assertNull(media.response.error)
     }
 }

@@ -27,8 +27,7 @@ import com.replaymac.companion.ui.theme.SurfaceStyle
 /**
  * A glass panel in the theme's surface style, mirroring the Mac's
  * `glassPanel`. Leave [tint] unspecified for the default panel; an explicit
- * tint (a green success wash, a red warning) keeps today's tinted glass in
- * every style.
+ * tint (a green success wash, a red warning) keeps tinted glass in every style.
  */
 @Composable
 fun Modifier.glass(
@@ -37,44 +36,58 @@ fun Modifier.glass(
     rimAlpha: Float = 1f,
     borderWidth: Dp = 0.75.dp
 ): Modifier {
-    if (tint.isSpecified) return glass(shape, SolidColor(tint), rimAlpha, borderWidth)
     val palette = AppTheme.palette
+    val isLight = palette.isLight
+    if (tint.isSpecified) return glass(shape, SolidColor(tint), rimAlpha, borderWidth, isLight)
     return when (palette.surfaceStyle) {
-        SurfaceStyle.Glass -> glass(shape, SolidColor(AppColors.SurfaceGlass), rimAlpha, borderWidth)
+        SurfaceStyle.Glass -> glass(shape, SolidColor(AppColors.SurfaceGlass), rimAlpha, borderWidth, isLight)
         SurfaceStyle.TintedGlass -> this
             .clip(shape)
             .background(
-                Brush.linearGradient(listOf(palette.card.copy(alpha = 0.65f), palette.accent.copy(alpha = 0.08f))),
+                Brush.linearGradient(
+                    listOf(
+                        palette.card.copy(alpha = if (isLight) 0.85f else 0.65f),
+                        palette.accent.copy(alpha = 0.08f)
+                    )
+                ),
                 shape
             )
             .border(0.75.dp, palette.accent.copy(alpha = 0.24f * rimAlpha), shape)
         SurfaceStyle.Matte -> this
             .clip(shape)
             .background(palette.card, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.09f * rimAlpha), shape)
+            .border(
+                1.dp,
+                if (isLight) Color.Black.copy(alpha = 0.08f * rimAlpha) else Color.White.copy(alpha = 0.09f * rimAlpha),
+                shape
+            )
     }
 }
 
 /**
- * A quiet translucent panel filled with [fill], with a hairline rim that
- * catches a little more light along the top edge, close to macOS's regular
- * glass in dark mode.
+ * A quiet translucent panel filled with [fill], with a hairline rim.
  */
 fun Modifier.glass(
     shape: Shape,
     fill: Brush,
     rimAlpha: Float = 1f,
-    borderWidth: Dp = 0.75.dp
-): Modifier = this
-    .clip(shape)
-    .background(fill, shape)
-    .border(
-        width = borderWidth,
-        brush = Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.16f * rimAlpha), Color.White.copy(alpha = 0.06f * rimAlpha))
-        ),
-        shape = shape
-    )
+    borderWidth: Dp = 0.75.dp,
+    isLight: Boolean = false
+): Modifier {
+    val rimColors = if (isLight) {
+        listOf(Color.Black.copy(alpha = 0.08f * rimAlpha), Color.Black.copy(alpha = 0.04f * rimAlpha))
+    } else {
+        listOf(Color.White.copy(alpha = 0.16f * rimAlpha), Color.White.copy(alpha = 0.06f * rimAlpha))
+    }
+    return this
+        .clip(shape)
+        .background(fill, shape)
+        .border(
+            width = borderWidth,
+            brush = Brush.verticalGradient(rimColors),
+            shape = shape
+        )
+}
 
 /** A solid accent control's fill: the theme's accent, or its gradient when dual tone is on. */
 @Composable
@@ -90,6 +103,7 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val rippleColor = if (AppTheme.palette.isLight) Color.Black else Color.White
     Box(
         modifier = modifier
             .glass(shape, tint)
@@ -97,7 +111,7 @@ fun GlassCard(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(color = Color.White),
+                        indication = ripple(color = rippleColor),
                         onClick = onClick
                     )
                 } else {

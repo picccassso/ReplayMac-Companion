@@ -9,6 +9,9 @@ public enum CompanionServerEvent: Sendable, Equatable {
     case stateChanged(CompanionStateSnapshot)
     case telemetry(CompanionTelemetryTick)
     case thumbnail(clipId: String, base64: String?)
+    case audioLevels(CompanionAudioLevelsMessage)
+    case actionFeedback(CompanionActionFeedbackMessage)
+    case clipMedia(CompanionClipMediaResponse)
     case pong
     /// An `error` message from ReplayCap.
     case serverError(CompanionErrorMessage)

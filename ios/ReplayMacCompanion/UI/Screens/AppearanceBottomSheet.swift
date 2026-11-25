@@ -94,7 +94,8 @@ public struct AppearanceBottomSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Your Mac's Theme")
 
-            if let theme = macTheme, let colours = theme.dark {
+            if let theme = macTheme,
+               let colours = (palette.isLight ? (theme.light ?? theme.dark) : (theme.dark ?? theme.light)) {
                 GlassCard(cornerRadius: AppRadii.medium) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -187,7 +188,7 @@ private struct SwatchRow: View {
                 Circle()
                     .fill((ThemeRGB(hex: hex) ?? ThemePalette.default.card).color)
                     .frame(width: 20, height: 20)
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.75))
+                    .overlay(Circle().strokeBorder(AppColors.glassBorder, lineWidth: 0.75))
             }
         }
         .accessibilityHidden(true)

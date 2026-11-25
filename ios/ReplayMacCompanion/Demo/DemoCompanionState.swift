@@ -35,10 +35,17 @@ public struct DemoCompanionState: Equatable, Sendable {
     public var isMicrophoneEnabled = true
     public var isMicrophoneMuted = false
     public var microphoneVolume = 0.8
+    public var microphoneGainMax = 4.0
     public var isSystemAudioEnabled = true
     public var isSystemAudioMuted = false
     public var systemAudioVolume = 1.0
     public var isCameraOverlayEnabled = false
+    public var cameraOverlayPosition: String? = "bottomRight"
+    public var cameraOverlaySize: String? = "medium"
+    public var showCursorInRecordings = true
+    public var isAutoRecordGamesAvailable = true
+    public var autoRecordGamesEnabled = false
+    public var activeGameName: String? = nil
     public var audioApps: [CompanionAudioApp]
     public var displays: [CompanionDisplayInfo]
     public var profiles: [CompanionProfileSummary]
@@ -48,9 +55,11 @@ public struct DemoCompanionState: Equatable, Sendable {
 
     public private(set) var lastCopiedClipId: String?
     public private(set) var lastRevealedClipId: String?
+    public private(set) var isPushToMuteActive: Bool = false
     private var nextClipNumber: Int
     /// The save the "saving" status stands for, until it finishes.
     private var pendingSave: DemoClipKind?
+    private var pendingDurationSeconds: Double?
     /// Clip filenames carry the wall-clock time, as ReplayCap's do.
     private let timeZone: TimeZone
 
@@ -113,10 +122,24 @@ public struct DemoCompanionState: Equatable, Sendable {
             isSystemAudioEnabled: isSystemAudioEnabled,
             isSystemAudioMuted: isSystemAudioMuted,
             microphoneVolume: microphoneVolume,
+            microphoneGain: microphoneVolume,
+            microphoneGainMax: microphoneGainMax,
             systemAudioVolume: systemAudioVolume,
             perAppAudioEnabled: false,
             isCameraOverlayEnabled: isCameraOverlayEnabled,
             isCameraOverlayAvailable: true,
+            isExtendedReplayAvailable: true,
+            isSessionRecordingAvailable: true,
+            isAudioMixingAvailable: true,
+            isQuickSavePresetsAvailable: true,
+            isCaptureProfilesAvailable: true,
+            isAutoRecordGamesAvailable: isAutoRecordGamesAvailable,
+            autoRecordGamesEnabled: autoRecordGamesEnabled,
+            activeGameName: activeGameName,
+            showCursorInRecordings: showCursorInRecordings,
+            cameraOverlayPosition: cameraOverlayPosition,
+            cameraOverlaySize: cameraOverlaySize,
+            warnings: [],
             audioApps: audioApps,
             displays: displays,
             profiles: profiles,
@@ -171,10 +194,17 @@ public struct DemoCompanionState: Equatable, Sendable {
 
     /// Starts saving the buffer, or shows "failed" when there is nothing to save.
     public mutating func saveReplay() {
+        pendingDurationSeconds = nil
+        requestSave(.replay, allowed: snapshot.canSaveQuickReplay)
+    }
+
+    public mutating func saveReplay(durationSeconds: Int) {
+        pendingDurationSeconds = Double(max(1, durationSeconds))
         requestSave(.replay, allowed: snapshot.canSaveQuickReplay)
     }
 
     public mutating func saveExtendedReplay() {
+        pendingDurationSeconds = nil
         requestSave(.extendedReplay, allowed: snapshot.canSaveExtendedReplay)
     }
 
@@ -184,6 +214,7 @@ public struct DemoCompanionState: Equatable, Sendable {
             pendingSave = kind
             saveStatus = "saving"
         } else {
+            pendingDurationSeconds = nil
             saveStatus = "failed"
         }
     }
@@ -192,9 +223,16 @@ public struct DemoCompanionState: Equatable, Sendable {
     public mutating func finishSave(now: Double) {
         guard let kind = pendingSave else { return }
         pendingSave = nil
-        let duration = kind == .extendedReplay
-            ? min(extendedBufferElapsedSeconds, Double(longBufferDurationSeconds))
-            : bufferedSeconds
+        let overrideDuration = pendingDurationSeconds
+        pendingDurationSeconds = nil
+        let duration: Double
+        if let overrideDuration {
+            duration = min(overrideDuration, max(bufferedSeconds, Double(longBufferDurationSeconds)))
+        } else {
+            duration = kind == .extendedReplay
+                ? min(extendedBufferElapsedSeconds, Double(longBufferDurationSeconds))
+                : bufferedSeconds
+        }
         addClip(kind, duration: duration, savedAt: now)
         saveStatus = "saved"
     }
@@ -215,18 +253,42 @@ public struct DemoCompanionState: Equatable, Sendable {
         isSystemAudioMuted.toggle()
     }
 
-    // MARK: - Camera
+    public mutating func pushToMute(active: Bool) {
+        isPushToMuteActive = active
+        isMicrophoneMuted = active
+    }
+
+    // MARK: - Camera & Capture Controls
 
     public mutating func toggleCamera() {
         isCameraOverlayEnabled.toggle()
     }
 
-    public mutating func setVolume(target: String, volume: Double) {
-        let clamped = min(max(volume, 0), 1)
+    public mutating func toggleCursor() {
+        showCursorInRecordings.toggle()
+    }
+
+    public mutating func toggleAutoRecordGames() {
+        autoRecordGamesEnabled.toggle()
+        if !autoRecordGamesEnabled {
+            activeGameName = nil
+        }
+    }
+
+    public mutating func setCameraLayout(position: String?, size: String?) {
+        if let position { cameraOverlayPosition = position }
+        if let size { cameraOverlaySize = size }
+    }
+
+    public mutating func setVolume(target: String, volume: Double, maxGain: Double? = nil) {
         switch target {
-        case "microphone": microphoneVolume = clamped
-        case "systemAudio": systemAudioVolume = clamped
-        default: break
+        case "microphone":
+            let upper = max(1.0, min(4.0, maxGain ?? microphoneGainMax))
+            microphoneVolume = min(max(volume, 0), upper)
+        case "systemAudio":
+            systemAudioVolume = min(max(volume, 0), 1)
+        default:
+            break
         }
     }
 
@@ -292,6 +354,63 @@ public struct DemoCompanionState: Equatable, Sendable {
     public mutating func revealClip(_ clipId: String) {
         guard clips.contains(where: { $0.id == clipId }) else { return }
         lastRevealedClipId = clipId
+    }
+
+    public mutating func toggleClipFavorite(_ clipId: String) {
+        clips = clips.map { clip in
+            guard clip.id == clipId else { return clip }
+            return CompanionClipSummary(
+                id: clip.id,
+                filename: clip.filename,
+                kind: clip.kind,
+                savedAt: clip.savedAt,
+                duration: clip.duration,
+                fileSize: clip.fileSize,
+                hasThumbnail: clip.hasThumbnail,
+                isFavorite: !clip.isFavorite,
+                tags: clip.tags,
+                note: clip.note
+            )
+        }
+    }
+
+    public mutating func updateClipMetadata(clipId: String, isFavorite: Bool?, tags: [String]?, note: String?) {
+        clips = clips.map { clip in
+            guard clip.id == clipId else { return clip }
+            return CompanionClipSummary(
+                id: clip.id,
+                filename: clip.filename,
+                kind: clip.kind,
+                savedAt: clip.savedAt,
+                duration: clip.duration,
+                fileSize: clip.fileSize,
+                hasThumbnail: clip.hasThumbnail,
+                isFavorite: isFavorite ?? clip.isFavorite,
+                tags: tags ?? clip.tags,
+                note: note ?? clip.note
+            )
+        }
+    }
+
+    public mutating func renameClip(clipId: String, newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let sanitized = trimmed.hasSuffix(".mp4") ? trimmed : "\(trimmed).mp4"
+        clips = clips.map { clip in
+            guard clip.id == clipId else { return clip }
+            return CompanionClipSummary(
+                id: clip.id,
+                filename: sanitized,
+                kind: clip.kind,
+                savedAt: clip.savedAt,
+                duration: clip.duration,
+                fileSize: clip.fileSize,
+                hasThumbnail: clip.hasThumbnail,
+                isFavorite: clip.isFavorite,
+                tags: clip.tags,
+                note: clip.note
+            )
+        }
     }
 
     private mutating func addClip(_ kind: DemoClipKind, duration: Double, savedAt: Double) {

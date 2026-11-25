@@ -49,6 +49,18 @@ public enum CompanionProtocolParser {
                 let resp = try decoder.decode(CompanionThumbnailResponse.self, from: data)
                 return .thumbnail(clipId: resp.clipId, base64: resp.thumbnailBase64)
 
+            case "audio_levels":
+                let levels = try decoder.decode(CompanionAudioLevelsMessage.self, from: data)
+                return .audioLevels(levels)
+
+            case "action_feedback":
+                let feedback = try decoder.decode(CompanionActionFeedbackMessage.self, from: data)
+                return .actionFeedback(feedback)
+
+            case "clip_media_response":
+                let media = try decoder.decode(CompanionClipMediaResponse.self, from: data)
+                return .clipMedia(media)
+
             case "pong":
                 return .pong
 

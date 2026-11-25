@@ -14,10 +14,10 @@ public extension EnvironmentValues {
 
 public extension View {
     /// Applies the palette to a screen or sheet: environment, control tint and
-    /// the always-dark scheme. Sheets need it too, as they present separately.
+    /// light/dark/system colour scheme. Sheets need it too, as they present separately.
     func themed(_ palette: ThemePalette) -> some View {
         environment(\.themePalette, palette)
             .tint(palette.accentColor)
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(palette.preferredColorScheme)
     }
 }

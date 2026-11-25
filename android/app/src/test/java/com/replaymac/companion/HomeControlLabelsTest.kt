@@ -259,5 +259,37 @@ class HomeControlLabelsTest {
         assertEquals("100%", HomeControlLabels.volumePercentageLabel(1.0))
         assertEquals("100%", HomeControlLabels.volumePercentageLabel(1.4))
         assertEquals("0%", HomeControlLabels.volumePercentageLabel(-0.3))
+        assertEquals("250%", HomeControlLabels.volumePercentageLabel(2.5, maxVolume = 4.0))
+        assertEquals("400%", HomeControlLabels.volumePercentageLabel(4.5, maxVolume = 4.0))
+    }
+
+    @Test
+    fun customiseFeaturesHidesDisabledTilesAndMixerButtons() {
+        val restricted = idle.copy(
+            isExtendedReplayAvailable = false,
+            isSessionRecordingAvailable = false,
+            isAudioMixingAvailable = false,
+            isCaptureProfilesAvailable = false,
+            profiles = listOf(CompanionProfileSummary("p1", "Gaming", isActive = true))
+        )
+        val tiles = HomeControlLabels.tiles(restricted)
+        assertEquals(
+            listOf(HomeControl.SaveReplay, HomeControl.ReplayBuffer, HomeControl.Microphone, HomeControl.SystemAudio),
+            tiles.map { it.control }
+        )
+        assertFalse(tiles.single { it.control == HomeControl.Microphone }.hasSecondaryAction)
+        assertFalse(tiles.single { it.control == HomeControl.SystemAudio }.hasSecondaryAction)
+        assertNull(HomeControlLabels.setupPillLabel(restricted))
+    }
+
+    @Test
+    fun autoRecordStatusLabelReflectsWaitingAndActiveGame() {
+        assertNull(HomeControlLabels.autoRecordStatusLabel(idle))
+
+        val waiting = idle.copy(autoRecordGamesEnabled = true, activeGameName = null)
+        assertEquals("Waiting for a game…", HomeControlLabels.autoRecordStatusLabel(waiting))
+
+        val recordingGame = idle.copy(autoRecordGamesEnabled = true, activeGameName = "Balatro")
+        assertEquals("Auto-recording · Balatro", HomeControlLabels.autoRecordStatusLabel(recordingGame))
     }
 }

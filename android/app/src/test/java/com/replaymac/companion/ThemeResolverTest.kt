@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.replaymac.companion.data.model.CompanionTheme
 import com.replaymac.companion.data.model.CompanionThemePalette
 import com.replaymac.companion.ui.theme.SurfaceStyle
+import com.replaymac.companion.ui.theme.ThemeContrast
 import com.replaymac.companion.ui.theme.ThemeHex
 import com.replaymac.companion.ui.theme.ThemePalette
 import com.replaymac.companion.ui.theme.ThemeResolver
@@ -147,5 +148,31 @@ class ThemeResolverTest {
         for (bad in listOf(null, "", "#", "#FFF", "#12345", "#1234567", "#123456789", "#GG0000", "red", "##112233", "0x112233")) {
             assertNull("\"$bad\"", ThemeHex.parse(bad))
         }
+    }
+
+    // ==================== Light / Dark / System ====================
+
+    @Test
+    fun lightColorSchemeUsesLightPaletteAndReadableDarkText() {
+        val lightTheme = mocha.copy(colorScheme = "light")
+        val palette = ThemeResolver.resolve(lightTheme, matchMac = true, isSystemDark = true)
+
+        assertTrue(palette.isLight)
+        assertEquals(Color(0xFFEFF1F5), palette.canvas)
+        assertEquals(Color(0xFFCCD0DA), palette.card)
+        assertTrue(ThemeContrast.ratio(palette.textPrimary, palette.canvas) >= 4.5)
+    }
+
+    @Test
+    fun systemColorSchemeFollowsSystemDarkFlag() {
+        val systemTheme = mocha.copy(colorScheme = "system")
+
+        val light = ThemeResolver.resolve(systemTheme, matchMac = true, isSystemDark = false)
+        assertTrue(light.isLight)
+        assertEquals(Color(0xFFEFF1F5), light.canvas)
+
+        val dark = ThemeResolver.resolve(systemTheme, matchMac = true, isSystemDark = true)
+        assertFalse(dark.isLight)
+        assertEquals(Color(0xFF1E1E2E), dark.canvas)
     }
 }

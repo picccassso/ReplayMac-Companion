@@ -7,9 +7,12 @@ public struct HomeScreen: View {
     /// Shows the demo banner, so sample data can't pass for a real Mac.
     public var isDemo: Bool
     public var keepScreenAwake: Bool
+    public var actionFeedback: CompanionActionFeedbackMessage?
+    public var onDismissActionFeedback: () -> Void
     public var onToggleKeepScreenAwake: () -> Void
     public var onDisconnect: () -> Void
     public var onSaveReplay: () -> Void
+    public var onSaveReplayDuration: (Int) -> Void
     public var onSaveExtendedReplay: () -> Void
     public var onToggleBuffer: () -> Void
     public var onToggleSession: () -> Void
@@ -28,9 +31,12 @@ public struct HomeScreen: View {
         thumbnails: [String: String],
         isDemo: Bool = false,
         keepScreenAwake: Bool,
+        actionFeedback: CompanionActionFeedbackMessage? = nil,
+        onDismissActionFeedback: @escaping () -> Void = {},
         onToggleKeepScreenAwake: @escaping () -> Void,
         onDisconnect: @escaping () -> Void,
         onSaveReplay: @escaping () -> Void,
+        onSaveReplayDuration: @escaping (Int) -> Void = { _ in },
         onSaveExtendedReplay: @escaping () -> Void,
         onToggleBuffer: @escaping () -> Void,
         onToggleSession: @escaping () -> Void,
@@ -48,9 +54,12 @@ public struct HomeScreen: View {
         self.thumbnails = thumbnails
         self.isDemo = isDemo
         self.keepScreenAwake = keepScreenAwake
+        self.actionFeedback = actionFeedback
+        self.onDismissActionFeedback = onDismissActionFeedback
         self.onToggleKeepScreenAwake = onToggleKeepScreenAwake
         self.onDisconnect = onDisconnect
         self.onSaveReplay = onSaveReplay
+        self.onSaveReplayDuration = onSaveReplayDuration
         self.onSaveExtendedReplay = onSaveExtendedReplay
         self.onToggleBuffer = onToggleBuffer
         self.onToggleSession = onToggleSession
@@ -105,80 +114,164 @@ public struct HomeScreen: View {
                 let isCompact = isLandscape ? isCompactLandscape : (geo.size.width < 430)
                 let horizontalPadding: CGFloat = isLandscape ? 24 : 16
 
-                VStack(spacing: 0) {
-                if isDemo {
-                    // Pinned above the scrolling content, so it never scrolls out of sight.
-                    DemoModeBanner(onExit: onDisconnect)
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.top, 8)
-                }
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        HomeTopBar(
-                            serverName: serverName,
-                            deviceName: deviceName,
-                            keepScreenAwake: keepScreenAwake,
-                            onToggleKeepScreenAwake: onToggleKeepScreenAwake,
-                            onOpenTutorial: onOpenTutorial,
-                            onOpenAppearance: onOpenAppearance,
-                            onDisconnect: onDisconnect
-                        )
-
-                        if isLandscape {
-                            let availableWidth = max(0, geo.size.width - (horizontalPadding * 2) - 16)
-                            let statusWidth: CGFloat = isCompactLandscape
-                                ? max(270, min(340, availableWidth * 0.43))
-                                : max(300, min(420, availableWidth * 0.38))
-
-                            HStack(alignment: .top, spacing: 16) {
-                                StatusCard(
-                                    snapshot: snapshot,
-                                    onToggleBuffer: onToggleBuffer,
-                                    onOpenCaptureSetup: onOpenCaptureSetup
-                                )
-                                .frame(width: statusWidth)
-
-                                ControlGrid(
-                                    snapshot: snapshot,
-                                    columns: isCompactLandscape ? 2 : 3,
-                                    isCompact: isCompact,
-                                    onControl: handleControl,
-                                    onOpenAudioMixer: onOpenAudioMixer
-                                )
-                                .frame(maxWidth: .infinity)
-                            }
-                        } else {
-                            VStack(spacing: 16) {
-                                StatusCard(
-                                    snapshot: snapshot,
-                                    onToggleBuffer: onToggleBuffer,
-                                    onOpenCaptureSetup: onOpenCaptureSetup
-                                )
-
-                                ControlGrid(
-                                    snapshot: snapshot,
-                                    columns: 2,
-                                    isCompact: isCompact,
-                                    onControl: handleControl,
-                                    onOpenAudioMixer: onOpenAudioMixer
-                                )
-                            }
+                ZStack(alignment: .top) {
+                    VStack(spacing: 0) {
+                        if isDemo {
+                            // Pinned above the scrolling content, so it never scrolls out of sight.
+                            DemoModeBanner(onExit: onDisconnect)
+                                .padding(.horizontal, horizontalPadding)
+                                .padding(.top, 8)
                         }
 
-                        SessionClipsSection(
-                            recentClips: snapshot.recentClips,
-                            thumbnails: thumbnails,
-                            onClipSelected: onClipSelected
-                        )
+                        ScrollView {
+                            VStack(spacing: 16) {
+                                HomeTopBar(
+                                    serverName: serverName,
+                                    deviceName: deviceName,
+                                    keepScreenAwake: keepScreenAwake,
+                                    onToggleKeepScreenAwake: onToggleKeepScreenAwake,
+                                    onOpenTutorial: onOpenTutorial,
+                                    onOpenAppearance: onOpenAppearance,
+                                    onDisconnect: onDisconnect
+                                )
+
+                                if isLandscape {
+                                    let availableWidth = max(0, geo.size.width - (horizontalPadding * 2) - 16)
+                                    let statusWidth: CGFloat = isCompactLandscape
+                                        ? max(270, min(340, availableWidth * 0.43))
+                                        : max(300, min(420, availableWidth * 0.38))
+
+                                    HStack(alignment: .top, spacing: 16) {
+                                        StatusCard(
+                                            snapshot: snapshot,
+                                            onToggleBuffer: onToggleBuffer,
+                                            onOpenCaptureSetup: onOpenCaptureSetup
+                                        )
+                                        .frame(width: statusWidth)
+
+                                        ControlGrid(
+                                            snapshot: snapshot,
+                                            columns: isCompactLandscape ? 2 : 3,
+                                            isCompact: isCompact,
+                                            onControl: handleControl,
+                                            onSaveReplayDuration: onSaveReplayDuration,
+                                            onOpenAudioMixer: onOpenAudioMixer
+                                        )
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                } else {
+                                    VStack(spacing: 16) {
+                                        StatusCard(
+                                            snapshot: snapshot,
+                                            onToggleBuffer: onToggleBuffer,
+                                            onOpenCaptureSetup: onOpenCaptureSetup
+                                        )
+
+                                        ControlGrid(
+                                            snapshot: snapshot,
+                                            columns: 2,
+                                            isCompact: isCompact,
+                                            onControl: handleControl,
+                                            onSaveReplayDuration: onSaveReplayDuration,
+                                            onOpenAudioMixer: onOpenAudioMixer
+                                        )
+                                    }
+                                }
+
+                                SessionClipsSection(
+                                    recentClips: snapshot.recentClips,
+                                    thumbnails: thumbnails,
+                                    onClipSelected: onClipSelected
+                                )
+                            }
+                            .padding(.horizontal, horizontalPadding)
+                            .padding(.top, 8)
+                            .padding(.bottom, 24)
+                        }
                     }
-                    .padding(.horizontal, horizontalPadding)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
+
+                    if let feedback = actionFeedback {
+                        ActionFeedbackToast(feedback: feedback, onDismiss: onDismissActionFeedback)
+                            .padding(.horizontal, horizontalPadding)
+                            .padding(.top, isDemo ? 74 : 8)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .zIndex(10)
+                    }
                 }
-                }
+                .animation(.spring(response: 0.32, dampingFraction: 0.85), value: actionFeedback?.id)
             }
         }
+    }
+}
+
+// MARK: - Action Feedback Toast
+
+private struct ActionFeedbackToast: View {
+    @Environment(\.themePalette) private var palette
+
+    let feedback: CompanionActionFeedbackMessage
+    let onDismiss: () -> Void
+
+    private var iconName: String {
+        switch feedback.parsedKind {
+        case .success: return "checkmark.circle.fill"
+        case .error: return "exclamationmark.triangle.fill"
+        case .info: return "info.circle.fill"
+        }
+    }
+
+    private var iconColor: Color {
+        switch feedback.parsedKind {
+        case .success: return AppColors.success
+        case .error: return AppColors.danger
+        case .info: return palette.accentColor
+        }
+    }
+
+    private var tintColor: Color {
+        switch feedback.parsedKind {
+        case .success: return AppColors.success.opacity(0.18)
+        case .error: return AppColors.danger.opacity(0.20)
+        case .info: return palette.elevatedSurface
+        }
+    }
+
+    var body: some View {
+        Button(action: onDismiss) {
+            HStack(spacing: 12) {
+                Image(systemName: iconName)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(iconColor)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    if !feedback.title.isEmpty {
+                        Text(feedback.title)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(AppColors.textPrimary)
+                            .lineLimit(1)
+                    }
+
+                    if !feedback.message.isEmpty {
+                        Text(feedback.message)
+                            .font(.system(size: 12.5))
+                            .foregroundColor(AppColors.textSecondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(AppColors.textTertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .glass(cornerRadius: AppRadii.medium, tint: tintColor)
+            .shadow(color: Color.black.opacity(0.20), radius: 12, y: 4)
+        }
+        .buttonStyle(GlassPressableStyle())
     }
 }
 
@@ -270,7 +363,7 @@ private struct StatusCard: View {
 
     var body: some View {
         GlassCard(cornerRadius: AppRadii.large) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 12) {
                     StatusDot(isLive: snapshot.isRecording || snapshot.isSessionRecording)
                         .padding(.top, 4)
@@ -311,6 +404,43 @@ private struct StatusCard: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
+                if let autoRecordLabel = HomeControlLabels.autoRecordStatusLabel(snapshot) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "gamecontroller.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(snapshot.activeGameName != nil ? AppColors.success : palette.accentColor)
+
+                        Text(autoRecordLabel)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(AppColors.textPrimary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(AppColors.controlPillBackground, in: Capsule())
+                }
+
+                if !snapshot.warnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(snapshot.warnings, id: \.self) { warning in
+                            HStack(spacing: 6) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(AppColors.warning)
+
+                                Text(warning)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(AppColors.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(AppColors.warning.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                    }
+                }
+
                 if let setupLabel = HomeControlLabels.setupPillLabel(snapshot) {
                     Button(action: {
                         CompanionHaptics.tap()
@@ -335,7 +465,7 @@ private struct StatusCard: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.06), in: Capsule())
+                        .background(AppColors.controlPillBackground, in: Capsule())
                     }
                     .buttonStyle(GlassPressableStyle())
                 }
@@ -374,11 +504,18 @@ private struct BufferToggleButton: View {
 // MARK: - Control Grid
 
 private struct ControlGrid: View {
+    @Environment(\.themePalette) private var palette
+
     let snapshot: CompanionStateSnapshot
     let columns: Int
     var isCompact: Bool = false
     let onControl: (HomeControl) -> Void
+    let onSaveReplayDuration: (Int) -> Void
     let onOpenAudioMixer: () -> Void
+
+    private var presetDurations: [Int] {
+        [15, 60].filter { $0 != snapshot.bufferDurationSeconds }
+    }
 
     var body: some View {
         let tiles = HomeControlLabels.tiles(snapshot)
@@ -402,11 +539,16 @@ private struct ControlGrid: View {
             if let trailing {
                 tile(trailing)
             }
+
+            if snapshot.isQuickSavePresetsAvailable && snapshot.isRecording {
+                quickSavePresetsBar
+            }
         }
     }
 
+    @ViewBuilder
     private func tile(_ spec: ControlTileSpec) -> some View {
-        ActionTile(
+        let baseTile = ActionTile(
             title: spec.title,
             subtitle: spec.subtitle,
             systemImage: HomeControlLabels.iconFor(spec.control, snapshot: snapshot),
@@ -419,6 +561,65 @@ private struct ControlGrid: View {
             onSecondaryClick: spec.hasSecondaryAction ? onOpenAudioMixer : nil,
             onClick: { onControl(spec.control) }
         )
+
+        if spec.control == .saveReplay && snapshot.isQuickSavePresetsAvailable {
+            baseTile.contextMenu {
+                Button {
+                    CompanionHaptics.tap()
+                    onSaveReplayDuration(15)
+                } label: {
+                    Label("Save Last 15s", systemImage: "15.circle")
+                }
+
+                Button {
+                    CompanionHaptics.tap()
+                    onSaveReplayDuration(60)
+                } label: {
+                    Label("Save Last 60s", systemImage: "60.circle")
+                }
+
+                Button {
+                    CompanionHaptics.tap()
+                    onControl(.saveReplay)
+                } label: {
+                    Label("Save Default (\(snapshot.bufferDurationSeconds)s)", systemImage: "arrow.down.to.line.compact")
+                }
+            }
+        } else {
+            baseTile
+        }
+    }
+
+    private var quickSavePresetsBar: some View {
+        HStack(spacing: 8) {
+            Text("Quick Save")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(AppColors.textSecondary)
+
+            ForEach(presetDurations, id: \.self) { seconds in
+                Button {
+                    CompanionHaptics.tap()
+                    onSaveReplayDuration(seconds)
+                } label: {
+                    Text("\(seconds)s")
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundColor(snapshot.canSaveQuickReplay ? palette.accentColor : AppColors.textTertiary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            snapshot.canSaveQuickReplay
+                                ? palette.accentColor.opacity(0.14)
+                                : AppColors.controlPillBackground,
+                            in: Capsule()
+                        )
+                }
+                .disabled(!snapshot.canSaveQuickReplay)
+                .buttonStyle(GlassPressableStyle(enabled: snapshot.canSaveQuickReplay))
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, 4)
     }
 }
 

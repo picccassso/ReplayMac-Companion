@@ -23,14 +23,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
@@ -55,35 +57,37 @@ private data class TutorialPage(val title: String, val subtitle: String, val hig
 private val tutorialPages = listOf(
     TutorialPage(
         title = "ReplayMac, from your phone",
-        subtitle = "A remote for ReplayMac on your Mac. Save clips and check on recording without leaving your game.",
+        subtitle = "A remote for ReplayMac on your Mac. Save clips and manage capture without leaving your game.",
         highlights = listOf(
-            Highlight(Icons.Rounded.Download, "Save replays", "Tap once to save the last 30 seconds, or longer."),
-            Highlight(Icons.Rounded.Speed, "See what’s happening", "Buffer progress, memory use and session time.")
+            Highlight(Icons.Rounded.Download, "Quick-Save & presets", "Save your replay buffer or pick 15s / 60s quick presets in a tap."),
+            Highlight(Icons.Rounded.Speed, "Live buffer & health", "Watch buffer progress, memory use, auto-record game status, and Mac alerts.")
         )
     ),
     TutorialPage(
-        title = "Connecting",
+        title = "Connect in seconds",
         subtitle = "Turn on Companion Server in ReplayMac’s settings first.",
         highlights = listOf(
-            Highlight(Icons.Rounded.Wifi, "Wi-Fi", "Your Mac shows up automatically when you’re on the same network."),
-            Highlight(Icons.Rounded.Usb, "USB", "Plug in, then run ‘adb reverse tcp:7375 tcp:7375’ on your Mac.")
+            Highlight(Icons.Rounded.QrCodeScanner, "QR Code pairing", "Scan the QR code in ReplayMac Settings to pair and connect instantly."),
+            Highlight(Icons.Rounded.Wifi, "Wi-Fi discovery", "Your Mac shows up automatically when you’re on the same network."),
+            Highlight(Icons.Rounded.Usb, "USB & offline retry", "Connect over ADB reverse or retry your last remembered IP anytime.")
         )
     ),
     TutorialPage(
-        title = "Replay buffer and sessions",
-        subtitle = "Two ways to capture your screen.",
+        title = "Audio Mixer & Capture Setup",
+        subtitle = "Full remote control over sound, displays, and overlays.",
         highlights = listOf(
-            Highlight(Icons.Rounded.History, "Replay buffer", "Keeps the last few seconds or minutes, so you can save after something happens."),
-            Highlight(Icons.Rounded.FiberManualRecord, "Session recording", "Records everything until you stop it.")
+            Highlight(Icons.Rounded.GraphicEq, "Live meters & 400% boost", "Watch real-time mic and system audio meters, boost mic gain, and mute apps."),
+            Highlight(Icons.Rounded.Tune, "Capture Setup", "Switch displays & profiles, toggle cursor visibility, camera layout, and Auto-Record Games."),
+            Highlight(Icons.Rounded.History, "Buffer & Sessions", "Run continuous replay buffers or start full session recordings.")
         )
     ),
     TutorialPage(
-        title = "A few more things",
-        subtitle = "Handy when your phone is propped up next to you.",
+        title = "Clips & Stream Deck Mode",
+        subtitle = "Review clips on your phone or prop it up as a desktop deck.",
         highlights = listOf(
-            Highlight(Icons.Rounded.Lightbulb, "Deck mode", "Keeps the screen on. Tap the bulb at the top of Home."),
-            Highlight(Icons.AutoMirrored.Rounded.VolumeUp, "Audio", "Mute the microphone or system audio."),
-            Highlight(Icons.Rounded.Movie, "This session", "Clips you save show up on Home, ready to reveal in Finder.")
+            Highlight(Icons.Rounded.PlayCircleOutline, "Play, save, share & tag", "Stream clips right in the app, save to Gallery, star favourites, rename, add tags & notes."),
+            Highlight(Icons.Rounded.Lightbulb, "Enhanced Deck Mode", "Large customizable Stream Deck tiles, Hold-to-Mute mic pad, OLED auto-dim, and volume-button save."),
+            Highlight(Icons.Rounded.FiberManualRecord, "Quick Settings & Shortcuts", "Save replays or mute your mic from Android Quick Settings tiles and notifications.")
         )
     )
 )

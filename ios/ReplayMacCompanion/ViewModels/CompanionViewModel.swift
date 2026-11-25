@@ -23,24 +23,38 @@ public final class CompanionViewModel: ObservableObject {
     @Published public var showAudioMixerSheet: Bool = false
     @Published public var showCaptureSetupSheet: Bool = false
     @Published public var showAppearanceSheet: Bool = false
+    @Published public var showQRScannerSheet: Bool = false
+    @Published public var showDeckMode: Bool = false
     @Published public var palette: ThemePalette = .default
     @Published public var macTheme: CompanionTheme? = nil
     @Published public var matchMacTheme: Bool = true
     @Published public var selectedClip: CompanionClipSummary? = nil
+    @Published public var audioLevels: CompanionAudioLevelsMessage = CompanionAudioLevelsMessage()
+    @Published public var actionFeedback: CompanionActionFeedbackMessage? = nil
+    @Published public var clipMediaResponse: CompanionClipMediaResponse? = nil
+    @Published public var deckConfiguration: DeckConfiguration = .default
     @Published public var manualHost: String = ""
     @Published public var manualPort: String = "7375"
 
+    private let deckStore: DeckCustomizationStore
     private var cancellables = Set<AnyCancellable>()
     private var previousSaveStatus: String = "idle"
+    private var feedbackDismissTask: Task<Void, Never>?
 
-    public init(repository: CompanionRepository) {
+    public init(
+        repository: CompanionRepository,
+        deckStore: DeckCustomizationStore = DeckCustomizationStore()
+    ) {
         self.repository = repository
+        self.deckStore = deckStore
 
         self.manualHost = repository.getLastConnectedHost() ?? ""
         self.manualPort = String(repository.getLastConnectedPort())
         self.keepScreenAwake = repository.currentKeepScreenAwake
+        self.showDeckMode = repository.currentKeepScreenAwake
         self.hasSeenOnboarding = repository.currentHasSeenOnboarding
         self.showTutorialDialog = !repository.currentHasSeenOnboarding
+        self.deckConfiguration = deckStore.load()
         // Set before the first frame, so a cold launch never flashes the default look.
         self.macTheme = repository.currentMacTheme
         self.matchMacTheme = repository.currentMatchMacTheme
@@ -70,8 +84,28 @@ public final class CompanionViewModel: ObservableObject {
                 }
                 self.previousSaveStatus = newSnapshot.saveStatus
                 self.snapshot = newSnapshot
+                if let selected = self.selectedClip,
+                   let updated = newSnapshot.recentClips.first(where: { $0.id == selected.id }) {
+                    self.selectedClip = updated
+                }
             }
             .store(in: &cancellables)
+
+        repository.audioLevels
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$audioLevels)
+
+        repository.actionFeedback
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] feedback in
+                guard let self else { return }
+                self.presentActionFeedback(feedback)
+            }
+            .store(in: &cancellables)
+
+        repository.clipMedia
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$clipMediaResponse)
 
         repository.thumbnails
             .receive(on: DispatchQueue.main)
@@ -161,8 +195,35 @@ public final class CompanionViewModel: ObservableObject {
         repository.setMatchMacTheme(match)
     }
 
+    public func setSystemColorScheme(_ scheme: ColorScheme) {
+        repository.setSystemColorScheme(scheme)
+    }
+
     public func selectDemoAtmosphere(_ atmosphereId: String) {
         repository.selectDemoAtmosphere(atmosphereId)
+    }
+
+    public func openQRScanner() {
+        showQRScannerSheet = true
+    }
+
+    public func dismissQRScanner() {
+        showQRScannerSheet = false
+    }
+
+    public func connectWithQRCode(_ uri: QRPairingURI) {
+        showQRScannerSheet = false
+        guard let firstHost = uri.hosts.first else { return }
+        manualHost = firstHost
+        manualPort = String(uri.port)
+        repository.connectWithFallback(hosts: uri.hosts, port: uri.port)
+    }
+
+    public var connectedHost: String? {
+        if case .connected(_, _, let host, _, _, _) = connectionState {
+            return host
+        }
+        return nil
     }
 
     public func openTutorial() {
@@ -227,6 +288,10 @@ public final class CompanionViewModel: ObservableObject {
         repository.saveReplay()
     }
 
+    public func saveReplayDuration(_ durationSeconds: Int) {
+        repository.saveReplayDuration(durationSeconds)
+    }
+
     public func saveExtendedReplay() {
         repository.saveExtendedReplay()
     }
@@ -251,8 +316,17 @@ public final class CompanionViewModel: ObservableObject {
         repository.toggleCamera()
     }
 
+    public func toggleCursor() {
+        repository.toggleCursor()
+    }
+
+    public func toggleAutoRecordGames() {
+        repository.toggleAutoRecordGames()
+    }
+
     public func selectClip(_ clip: CompanionClipSummary?) {
         selectedClip = clip
+        repository.clearClipMediaResponse()
         if let clip = clip {
             repository.requestThumbnail(clip.id)
         }
@@ -277,12 +351,40 @@ public final class CompanionViewModel: ObservableObject {
         repository.copyClip(clipId)
     }
 
-    public func setMicrophoneVolume(_ volume: Double) {
-        repository.setMicrophoneVolume(volume)
+    public func toggleClipFavorite(_ clipId: String) {
+        repository.toggleClipFavorite(clipId)
     }
 
-    public func setSystemAudioVolume(_ volume: Double) {
-        repository.setSystemAudioVolume(volume)
+    public func updateClipMetadata(clipId: String, isFavorite: Bool? = nil, tags: [String]? = nil, note: String? = nil) {
+        repository.updateClipMetadata(clipId: clipId, isFavorite: isFavorite, tags: tags, note: note)
+    }
+
+    public func renameClip(clipId: String, newName: String) {
+        repository.renameClip(clipId: clipId, newName: newName)
+    }
+
+    public func requestClipMedia(_ clipId: String) {
+        repository.requestClipMedia(clipId)
+    }
+
+    public func clearClipMediaResponse() {
+        repository.clearClipMediaResponse()
+    }
+
+    public func setMicrophoneVolume(_ volume: Double, isFinal: Bool = true) {
+        repository.setMicrophoneVolume(volume, isFinal: isFinal)
+    }
+
+    public func setSystemAudioVolume(_ volume: Double, isFinal: Bool = true) {
+        repository.setSystemAudioVolume(volume, isFinal: isFinal)
+    }
+
+    public func subscribeAudioLevels() {
+        repository.subscribeAudioLevels()
+    }
+
+    public func unsubscribeAudioLevels() {
+        repository.unsubscribeAudioLevels()
     }
 
     public func toggleAppMute(_ bundleId: String) {
@@ -299,6 +401,14 @@ public final class CompanionViewModel: ObservableObject {
 
     public func applyProfile(_ profileId: String) {
         repository.applyProfile(profileId)
+    }
+
+    public func setCameraLayout(position: String? = nil, size: String? = nil) {
+        repository.setCameraLayout(position: position, size: size)
+    }
+
+    public func pushToMute(active: Bool) {
+        repository.pushToMute(active: active)
     }
 
     public func openAudioMixer() {
@@ -327,5 +437,46 @@ public final class CompanionViewModel: ObservableObject {
 
     public func setKeepScreenAwake(_ enabled: Bool) {
         repository.setKeepScreenAwake(enabled)
+        showDeckMode = enabled
+    }
+
+    public func exitDeckMode() {
+        showDeckMode = false
+        repository.setKeepScreenAwake(false)
+    }
+
+    public func updateDeckConfiguration(_ config: DeckConfiguration) {
+        deckConfiguration = config
+        deckStore.save(config)
+    }
+
+    public func dismissActionFeedback() {
+        feedbackDismissTask?.cancel()
+        feedbackDismissTask = nil
+        actionFeedback = nil
+        repository.dismissActionFeedback()
+    }
+
+    private func presentActionFeedback(_ feedback: CompanionActionFeedbackMessage?) {
+        feedbackDismissTask?.cancel()
+        feedbackDismissTask = nil
+        actionFeedback = feedback
+        guard let feedback else { return }
+
+        switch feedback.parsedKind {
+        case .success:
+            CompanionHaptics.performOutcome(.success)
+        case .error:
+            CompanionHaptics.performOutcome(.failure)
+        case .info:
+            CompanionHaptics.tap()
+        }
+
+        feedbackDismissTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.actionFeedback = nil
+            self.repository.dismissActionFeedback()
+        }
     }
 }

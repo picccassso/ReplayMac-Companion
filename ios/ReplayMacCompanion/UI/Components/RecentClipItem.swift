@@ -99,15 +99,41 @@ public struct RecentClipItem: View {
 
                 // Metadata
                 VStack(alignment: .leading, spacing: 3) {
-                    Text((clip.filename as NSString).deletingPathExtension)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(AppColors.textPrimary)
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        if clip.isFavorite {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(AppColors.warning)
+                        }
+
+                        Text((clip.filename as NSString).deletingPathExtension)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(AppColors.textPrimary)
+                            .lineLimit(1)
+                    }
 
                     Text(clipDetailLine(clip))
                         .font(.system(size: 13))
                         .foregroundColor(AppColors.textSecondary)
                         .lineLimit(1)
+
+                    if !clip.tags.isEmpty {
+                        HStack(spacing: 4) {
+                            ForEach(clip.tags.prefix(3), id: \.self) { tag in
+                                Text(tag)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(AppColors.textSecondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(AppColors.controlPillBackground, in: Capsule())
+                            }
+                            if clip.tags.count > 3 {
+                                Text("+\(clip.tags.count - 3)")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundColor(AppColors.textTertiary)
+                            }
+                        }
+                    }
                 }
 
                 Spacer(minLength: 4)

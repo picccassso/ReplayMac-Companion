@@ -1,14 +1,19 @@
 import Foundation
 import Combine
+import SwiftUI
 import UIKit
 
 public final class CompanionRepository: @unchecked Sendable {
+    public typealias TimerScheduler = (_ delay: TimeInterval, _ work: @escaping () -> Void) -> Void
+
     /// Where builds before Keychain storage kept the device id; cleared on launch.
     private static let legacyKeyDeviceId = "device_id"
     private static let keyLastHost = "last_host"
     private static let keyLastPort = "last_port"
     private static let keyKeepAwake = "keep_awake"
     private static let keyHasSeenOnboarding = "has_seen_onboarding"
+    public static let backgroundDisconnectGraceSeconds: TimeInterval = 30.0
+    public static let foregroundHealthCheckTimeoutSeconds: TimeInterval = 2.5
 
     private let defaults: UserDefaults
     public let deviceId: String
@@ -21,11 +26,18 @@ public final class CompanionRepository: @unchecked Sendable {
     public let reconnector: AutoReconnector
     public let demoSession: DemoCompanionSession
     private let secretStore: PairingSecretStoring
+    private let timerScheduler: TimerScheduler
+    private var volumeThrottler: VolumeSendThrottler!
 
     private var cancellables = Set<AnyCancellable>()
     private let lock = NSLock()
     private var isForeground = false
     private var pendingThumbnailRequests = Set<String>()
+    private var backgroundGraceGeneration = 0
+    private var foregroundPingGeneration = 0
+    private var awaitingForegroundPong = false
+    private var pendingFallbackHosts: [String] = []
+    private var pendingFallbackPort: Int = CompanionWebSocketClient.defaultPort
 
     private let snapshotSubject = CurrentValueSubject<CompanionStateSnapshot, Never>(.empty)
     public var snapshot: AnyPublisher<CompanionStateSnapshot, Never> {
@@ -86,11 +98,28 @@ public final class CompanionRepository: @unchecked Sendable {
         matchMacThemeSubject.value
     }
 
+    private let systemColorSchemeSubject = CurrentValueSubject<ColorScheme, Never>(.dark)
+
+    private let audioLevelsSubject = CurrentValueSubject<CompanionAudioLevelsMessage, Never>(CompanionAudioLevelsMessage())
+    public var audioLevels: AnyPublisher<CompanionAudioLevelsMessage, Never> {
+        audioLevelsSubject.eraseToAnyPublisher()
+    }
+
+    private let actionFeedbackSubject = CurrentValueSubject<CompanionActionFeedbackMessage?, Never>(nil)
+    public var actionFeedback: AnyPublisher<CompanionActionFeedbackMessage?, Never> {
+        actionFeedbackSubject.eraseToAnyPublisher()
+    }
+
+    private let clipMediaSubject = CurrentValueSubject<CompanionClipMediaResponse?, Never>(nil)
+    public var clipMedia: AnyPublisher<CompanionClipMediaResponse?, Never> {
+        clipMediaSubject.eraseToAnyPublisher()
+    }
+
     /// The colours to draw with. The demo always shows its own theme.
     public var palette: AnyPublisher<ThemePalette, Never> {
-        Publishers.CombineLatest3(macThemeSubject, matchMacThemeSubject, isDemoActiveSubject)
-            .map { theme, matchMac, isDemo in
-                ThemeResolver.resolve(theme: theme, matchMac: matchMac || isDemo)
+        Publishers.CombineLatest4(macThemeSubject, matchMacThemeSubject, isDemoActiveSubject, systemColorSchemeSubject)
+            .map { theme, matchMac, isDemo, systemScheme in
+                ThemeResolver.resolve(theme: theme, matchMac: matchMac || isDemo, systemColorScheme: systemScheme)
             }
             .removeDuplicates()
             .eraseToAnyPublisher()
@@ -148,12 +177,16 @@ public final class CompanionRepository: @unchecked Sendable {
         defaults: UserDefaults = .standard,
         secretStore: PairingSecretStoring = KeychainPairingSecretStore(),
         deviceId: String = DeviceIdentity.loadOrCreate(),
-        demoSession: DemoCompanionSession = DemoCompanionSession()
+        demoSession: DemoCompanionSession = DemoCompanionSession(),
+        timerScheduler: @escaping TimerScheduler = { delay, work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
     ) {
         self.defaults = defaults
         self.secretStore = secretStore
         self.deviceId = deviceId
         self.demoSession = demoSession
+        self.timerScheduler = timerScheduler
         // A UserDefaults copy would travel with backups to other phones.
         defaults.removeObject(forKey: Self.legacyKeyDeviceId)
 
@@ -204,6 +237,11 @@ public final class CompanionRepository: @unchecked Sendable {
             }
         )
         self.reconnector = recon
+        self.volumeThrottler = VolumeSendThrottler { [weak self] target, volume in
+            guard let self else { return }
+            let maxGain = target == "microphone" ? self.snapshotSubject.value.microphoneGainMax : nil
+            _ = self.activeLink.setVolume(target: target, volume: volume, maxGain: maxGain)
+        }
 
         setupSubscriptions()
         updateIdleTimer(savedAwake)
@@ -258,6 +296,12 @@ public final class CompanionRepository: @unchecked Sendable {
         matchMacThemeSubject.send(match)
     }
 
+    public func setSystemColorScheme(_ scheme: ColorScheme) {
+        if systemColorSchemeSubject.value != scheme {
+            systemColorSchemeSubject.send(scheme)
+        }
+    }
+
     /// Re-themes the demo Mac. Does nothing outside the demo.
     public func selectDemoAtmosphere(_ atmosphereId: String) {
         guard isDemoActiveSubject.value else { return }
@@ -277,13 +321,41 @@ public final class CompanionRepository: @unchecked Sendable {
     }
 
     public func connect(host: String, port: Int = CompanionWebSocketClient.defaultPort) {
+        lock.lock()
+        pendingFallbackHosts.removeAll()
+        lock.unlock()
         reconnector.stop()
         stopDemo()
         openSocket(MacEndpoint(host: host, port: port))
     }
 
+    /// Connects to the first host and automatically falls back through the remaining hosts
+    /// if the initial connection fails before pairing/connecting.
+    public func connectWithFallback(hosts: [String], port: Int = CompanionWebSocketClient.defaultPort) {
+        let cleaned = hosts
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard let first = cleaned.first else { return }
+
+        lock.lock()
+        pendingFallbackHosts = Array(cleaned.dropFirst())
+        pendingFallbackPort = port
+        lock.unlock()
+
+        reconnector.stop()
+        stopDemo()
+        openSocket(MacEndpoint(host: first, port: port))
+    }
+
     /// Ends the socket or the demo, back to the Connect screen.
     public func disconnect() {
+        lock.lock()
+        pendingFallbackHosts.removeAll()
+        backgroundGraceGeneration += 1
+        foregroundPingGeneration += 1
+        awaitingForegroundPong = false
+        lock.unlock()
+        volumeThrottler.reset()
         reconnector.stop()
         wsClient.disconnect()
         stopDemo()
@@ -331,6 +403,9 @@ public final class CompanionRepository: @unchecked Sendable {
         pendingThumbnailRequests.removeAll()
         lock.unlock()
         thumbnailsSubject.send([:])
+        audioLevelsSubject.send(CompanionAudioLevelsMessage())
+        actionFeedbackSubject.send(nil)
+        clipMediaSubject.send(nil)
     }
 
     public func forgetMac(_ mac: RememberedMac) {
@@ -352,6 +427,7 @@ public final class CompanionRepository: @unchecked Sendable {
     public func onAppForegrounded() {
         lock.lock()
         isForeground = true
+        backgroundGraceGeneration += 1
         lock.unlock()
 
         if isDemoActiveSubject.value {
@@ -366,6 +442,7 @@ public final class CompanionRepository: @unchecked Sendable {
         switch wsClient.currentConnectionState {
         case .connected:
             _ = wsClient.resync()
+            startForegroundHealthCheck()
         case .disconnected, .failed:
             reconnectToRememberedMac()
         default:
@@ -376,11 +453,51 @@ public final class CompanionRepository: @unchecked Sendable {
     public func onAppBackgrounded() {
         lock.lock()
         isForeground = false
+        foregroundPingGeneration += 1
+        awaitingForegroundPong = false
+        backgroundGraceGeneration += 1
+        let graceGen = backgroundGraceGeneration
         lock.unlock()
 
         if reconnector.currentTarget != nil {
             reconnector.stop()
             wsClient.disconnect()
+            return
+        }
+
+        if wsClient.currentConnectionState.isConnected && !isDemoActiveSubject.value {
+            timerScheduler(Self.backgroundDisconnectGraceSeconds) { [weak self] in
+                guard let self else { return }
+                self.lock.lock()
+                let shouldDisconnect = !self.isForeground && self.backgroundGraceGeneration == graceGen
+                self.lock.unlock()
+                if shouldDisconnect && self.wsClient.currentConnectionState.isConnected && !self.isDemoActiveSubject.value {
+                    self.wsClient.disconnect()
+                }
+            }
+        }
+    }
+
+    private func startForegroundHealthCheck() {
+        lock.lock()
+        foregroundPingGeneration += 1
+        let pingGen = foregroundPingGeneration
+        awaitingForegroundPong = true
+        lock.unlock()
+
+        _ = wsClient.ping()
+
+        timerScheduler(Self.foregroundHealthCheckTimeoutSeconds) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let timedOut = self.awaitingForegroundPong && self.foregroundPingGeneration == pingGen && self.isForeground
+            if timedOut {
+                self.awaitingForegroundPong = false
+            }
+            self.lock.unlock()
+            if timedOut {
+                self.wsClient.failUnresponsiveSocket(message: "Connection timed out after returning to app")
+            }
         }
     }
 
@@ -397,9 +514,19 @@ public final class CompanionRepository: @unchecked Sendable {
     private func onSocketStateChanged(_ state: ConnectionState) {
         switch state {
         case .connected(let serverName, _, let host, let port, let serverId, _):
+            lock.lock()
+            pendingFallbackHosts.removeAll()
+            lock.unlock()
             rememberConnectedMac(serverName: serverName, host: host, port: port, serverId: serverId)
+        case .pendingApproval:
+            lock.lock()
+            pendingFallbackHosts.removeAll()
+            lock.unlock()
         case .failed(_, _, _, let wasConnected, let pairingDenied):
             if pairingDenied {
+                lock.lock()
+                pendingFallbackHosts.removeAll()
+                lock.unlock()
                 if let target = reconnector.currentTarget {
                     rememberedMacStore.remove(target)
                     themeStore.clear(for: target)
@@ -411,6 +538,14 @@ public final class CompanionRepository: @unchecked Sendable {
                 showRememberedMacTheme()
             } else if wasConnected {
                 reconnectToRememberedMac()
+            } else {
+                lock.lock()
+                let nextHost = pendingFallbackHosts.isEmpty ? nil : pendingFallbackHosts.removeFirst()
+                let port = pendingFallbackPort
+                lock.unlock()
+                if let nextHost {
+                    openSocket(MacEndpoint(host: nextHost, port: port))
+                }
             }
         default:
             break
@@ -455,6 +590,10 @@ public final class CompanionRepository: @unchecked Sendable {
         _ = activeLink.sendAction(CompanionActions.saveReplay)
     }
 
+    public func saveReplayDuration(_ durationSeconds: Int) {
+        _ = activeLink.saveReplayDuration(durationSeconds)
+    }
+
     public func saveExtendedReplay() {
         _ = activeLink.sendAction(CompanionActions.saveExtendedReplay)
     }
@@ -479,6 +618,14 @@ public final class CompanionRepository: @unchecked Sendable {
         _ = activeLink.sendAction(CompanionActions.toggleCamera)
     }
 
+    public func toggleCursor() {
+        _ = activeLink.sendAction(CompanionActions.toggleCursor)
+    }
+
+    public func toggleAutoRecordGames() {
+        _ = activeLink.sendAction(CompanionActions.toggleAutoRecordGames)
+    }
+
     public func revealClip(_ clipId: String) {
         _ = activeLink.revealClip(clipId)
     }
@@ -495,12 +642,12 @@ public final class CompanionRepository: @unchecked Sendable {
         _ = activeLink.copyClip(clipId)
     }
 
-    public func setMicrophoneVolume(_ volume: Double) {
-        _ = activeLink.setVolume(target: "microphone", volume: volume)
+    public func setMicrophoneVolume(_ volume: Double, isFinal: Bool = true) {
+        volumeThrottler.submit(target: "microphone", volume: volume, isFinal: isFinal)
     }
 
-    public func setSystemAudioVolume(_ volume: Double) {
-        _ = activeLink.setVolume(target: "systemAudio", volume: volume)
+    public func setSystemAudioVolume(_ volume: Double, isFinal: Bool = true) {
+        volumeThrottler.submit(target: "systemAudio", volume: volume, isFinal: isFinal)
     }
 
     public func toggleAppMute(_ bundleId: String) {
@@ -519,6 +666,48 @@ public final class CompanionRepository: @unchecked Sendable {
         _ = activeLink.applyProfile(profileId)
     }
 
+    public func subscribeAudioLevels() {
+        _ = activeLink.subscribeAudioLevels()
+    }
+
+    public func unsubscribeAudioLevels() {
+        _ = activeLink.unsubscribeAudioLevels()
+        audioLevelsSubject.send(CompanionAudioLevelsMessage())
+    }
+
+    public func toggleClipFavorite(_ clipId: String) {
+        _ = activeLink.toggleClipFavorite(clipId)
+    }
+
+    public func updateClipMetadata(clipId: String, isFavorite: Bool? = nil, tags: [String]? = nil, note: String? = nil) {
+        _ = activeLink.updateClipMetadata(clipId: clipId, isFavorite: isFavorite, tags: tags, note: note)
+    }
+
+    public func renameClip(clipId: String, newName: String) {
+        _ = activeLink.renameClip(clipId: clipId, newName: newName)
+    }
+
+    public func setCameraLayout(position: String? = nil, size: String? = nil) {
+        _ = activeLink.setCameraLayout(position: position, size: size)
+    }
+
+    public func pushToMute(active: Bool) {
+        _ = activeLink.pushToMute(active: active)
+    }
+
+    public func requestClipMedia(_ clipId: String) {
+        clipMediaSubject.send(nil)
+        _ = activeLink.requestClipMedia(clipId)
+    }
+
+    public func clearClipMediaResponse() {
+        clipMediaSubject.send(nil)
+    }
+
+    public func dismissActionFeedback() {
+        actionFeedbackSubject.send(nil)
+    }
+
     public func requestThumbnail(_ clipId: String) {
         lock.lock()
         let alreadyHas = thumbnailsSubject.value.keys.contains(clipId)
@@ -530,46 +719,24 @@ public final class CompanionRepository: @unchecked Sendable {
         }
     }
 
+    private func markForegroundPongReceived() {
+        lock.lock()
+        awaitingForegroundPong = false
+        lock.unlock()
+    }
+
     private func handleServerEvent(_ event: CompanionServerEvent) {
         switch event {
         case .snapshot(let snap), .stateChanged(let snap):
+            markForegroundPongReceived()
             adoptTheme(from: snap)
             snapshotSubject.send(snap)
             pruneThumbnails(snap)
             fetchMissingThumbnails(snap)
 
         case .telemetry(let tick):
-            var current = snapshotSubject.value
-            current = CompanionStateSnapshot(
-                type: current.type,
-                isRecording: current.isRecording,
-                isSessionRecording: current.isSessionRecording,
-                saveStatus: current.saveStatus,
-                recordingElapsedSeconds: tick.recordingElapsedSeconds,
-                extendedBufferElapsedSeconds: tick.extendedBufferElapsedSeconds,
-                sessionElapsedSeconds: tick.sessionElapsedSeconds,
-                bufferedSeconds: tick.bufferedSeconds,
-                bufferDurationSeconds: current.bufferDurationSeconds,
-                bufferMemoryBytes: tick.bufferMemoryBytes,
-                bufferMemoryFormatted: tick.bufferMemoryFormatted,
-                longBufferEnabled: current.longBufferEnabled,
-                longBufferDurationSeconds: current.longBufferDurationSeconds,
-                capturedDisplayName: current.capturedDisplayName,
-                isUsingFallbackDisplay: current.isUsingFallbackDisplay,
-                isMicrophoneEnabled: current.isMicrophoneEnabled,
-                isMicrophoneMuted: current.isMicrophoneMuted,
-                isSystemAudioEnabled: current.isSystemAudioEnabled,
-                isSystemAudioMuted: current.isSystemAudioMuted,
-                microphoneVolume: current.microphoneVolume,
-                systemAudioVolume: current.systemAudioVolume,
-                perAppAudioEnabled: current.perAppAudioEnabled,
-                audioApps: current.audioApps,
-                displays: current.displays,
-                profiles: current.profiles,
-                recentClips: current.recentClips,
-                theme: current.theme
-            )
-            snapshotSubject.send(current)
+            markForegroundPongReceived()
+            snapshotSubject.send(snapshotSubject.value.applying(tick))
 
         case .thumbnail(let clipId, let base64):
             lock.lock()
@@ -587,6 +754,18 @@ public final class CompanionRepository: @unchecked Sendable {
             if let map = updatedThumbnails {
                 thumbnailsSubject.send(map)
             }
+
+        case .audioLevels(let levels):
+            audioLevelsSubject.send(levels)
+
+        case .actionFeedback(let feedback):
+            actionFeedbackSubject.send(feedback)
+
+        case .clipMedia(let media):
+            clipMediaSubject.send(media)
+
+        case .pong:
+            markForegroundPongReceived()
 
         default:
             break

@@ -10,6 +10,7 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
 
     public static let serverName = "Demo Mac"
     static let tickInterval: TimeInterval = 1
+    static let audioLevelInterval: TimeInterval = 0.1
     static let saveDuration: TimeInterval = 1.2
     static let statusResetDelay: TimeInterval = 2
     static let thumbnailDelay: TimeInterval = 0.2
@@ -31,6 +32,8 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
     private var runGeneration = 0
     /// Bumped whenever the save status changes, so a stale reset can't clear a newer status.
     private var saveGeneration = 0
+    private var isAudioLevelsSubscribed = false
+    private var audioLevelPhase = 0.0
 
     private let stateSubject = CurrentValueSubject<ConnectionState, Never>(.disconnected)
     public var connectionState: AnyPublisher<ConnectionState, Never> {
@@ -86,6 +89,7 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
     public func stop() {
         lock.lock()
         state = nil
+        isAudioLevelsSubscribed = false
         runGeneration += 1
         lock.unlock()
         stateSubject.send(.disconnected)
@@ -120,9 +124,17 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
             return update { $0.toggleSystemAudio() }
         case CompanionActions.toggleCamera:
             return update { $0.toggleCamera() }
+        case CompanionActions.toggleCursor:
+            return update { $0.toggleCursor() }
+        case CompanionActions.toggleAutoRecordGames:
+            return update { $0.toggleAutoRecordGames() }
         default:
             return false
         }
+    }
+
+    public func saveReplayDuration(_ durationSeconds: Int) -> Bool {
+        save { $0.saveReplay(durationSeconds: durationSeconds) }
     }
 
     public func getThumbnail(_ clipId: String) -> Bool {
@@ -159,8 +171,8 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
         update { $0.copyClip(clipId) }
     }
 
-    public func setVolume(target: String, volume: Double) -> Bool {
-        update { $0.setVolume(target: target, volume: volume) }
+    public func setVolume(target: String, volume: Double, maxGain: Double? = nil) -> Bool {
+        update { $0.setVolume(target: target, volume: volume, maxGain: maxGain) }
     }
 
     public func toggleAppMute(_ bundleId: String) -> Bool {
@@ -177,6 +189,68 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
 
     public func applyProfile(_ profileId: String) -> Bool {
         update { $0.applyProfile(profileId) }
+    }
+
+    public func subscribeAudioLevels() -> Bool {
+        lock.lock()
+        guard state != nil else {
+            lock.unlock()
+            return false
+        }
+        let alreadySubscribed = isAudioLevelsSubscribed
+        isAudioLevelsSubscribed = true
+        let generation = runGeneration
+        lock.unlock()
+
+        if !alreadySubscribed {
+            scheduleAudioLevelsTick(generation)
+        }
+        return true
+    }
+
+    public func unsubscribeAudioLevels() -> Bool {
+        lock.lock()
+        let wasRunning = state != nil
+        isAudioLevelsSubscribed = false
+        lock.unlock()
+        return wasRunning
+    }
+
+    public func toggleClipFavorite(_ clipId: String) -> Bool {
+        update { $0.toggleClipFavorite(clipId) }
+    }
+
+    public func updateClipMetadata(clipId: String, isFavorite: Bool?, tags: [String]?, note: String?) -> Bool {
+        update { $0.updateClipMetadata(clipId: clipId, isFavorite: isFavorite, tags: tags, note: note) }
+    }
+
+    public func renameClip(clipId: String, newName: String) -> Bool {
+        update { $0.renameClip(clipId: clipId, newName: newName) }
+    }
+
+    public func setCameraLayout(position: String?, size: String?) -> Bool {
+        update { $0.setCameraLayout(position: position, size: size) }
+    }
+
+    public func pushToMute(active: Bool) -> Bool {
+        update { $0.pushToMute(active: active) }
+    }
+
+    public func requestClipMedia(_ clipId: String) -> Bool {
+        lock.lock()
+        let running = state != nil
+        let generation = runGeneration
+        lock.unlock()
+        guard running else { return false }
+
+        schedule(Self.thumbnailDelay) { [weak self] in
+            guard let self, self.isCurrentRun(generation) else { return }
+            self.eventsSubject.send(.clipMedia(CompanionClipMediaResponse(
+                clipId: clipId,
+                error: "Video streaming requires a live connection to ReplayCap on your Mac."
+            )))
+        }
+        return true
     }
 
     /// Switches the demo Mac's atmosphere, as changing Appearance on a real Mac would.
@@ -273,6 +347,32 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
             guard let self, self.isCurrentRun(generation) else { return }
             self.update { $0.tick(seconds: Self.tickInterval) }
             self.scheduleTick(generation)
+        }
+    }
+
+    private func scheduleAudioLevelsTick(_ generation: Int) {
+        schedule(Self.audioLevelInterval) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let shouldEmit = (self.runGeneration == generation && self.state != nil && self.isAudioLevelsSubscribed)
+            let snapshot = self.state
+            self.audioLevelPhase += 0.35
+            let phase = self.audioLevelPhase
+            self.lock.unlock()
+            guard shouldEmit, let state = snapshot else { return }
+
+            let micRaw = (state.isMicrophoneEnabled && !state.isMicrophoneMuted)
+                ? min(1.0, max(0.05, (0.38 + 0.28 * sin(phase) + 0.14 * cos(phase * 2.3)) * min(state.microphoneVolume, 2.0)))
+                : 0.0
+            let sysRaw = (state.isSystemAudioEnabled && !state.isSystemAudioMuted)
+                ? min(1.0, max(0.05, (0.45 + 0.25 * cos(phase * 0.9) + 0.12 * sin(phase * 1.7)) * state.systemAudioVolume))
+                : 0.0
+
+            self.eventsSubject.send(.audioLevels(CompanionAudioLevelsMessage(
+                microphone: micRaw,
+                systemAudio: sysRaw
+            )))
+            self.scheduleAudioLevelsTick(generation)
         }
     }
 }

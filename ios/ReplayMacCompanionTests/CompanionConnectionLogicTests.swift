@@ -51,6 +51,71 @@ final class CompanionConnectionLogicTests: XCTestCase {
         XCTAssertEqual(merged.bufferDurationSeconds, 30)
     }
 
+    func testSnapshotApplyingTelemetryTickPreservesAllFields() {
+        let initial = CompanionStateSnapshot(
+            isRecording: true,
+            isSessionRecording: true,
+            saveStatus: "idle",
+            recordingElapsedSeconds: 10.0,
+            bufferedSeconds: 10.0,
+            bufferDurationSeconds: 30,
+            longBufferEnabled: true,
+            longBufferDurationSeconds: 300,
+            capturedDisplayName: "Studio Display",
+            isMicrophoneEnabled: true,
+            microphoneVolume: 0.8,
+            microphoneGain: 2.5,
+            microphoneGainMax: 4.0,
+            isCameraOverlayEnabled: true,
+            isCameraOverlayAvailable: true,
+            isExtendedReplayAvailable: false,
+            isSessionRecordingAvailable: true,
+            isAudioMixingAvailable: false,
+            isQuickSavePresetsAvailable: false,
+            isCaptureProfilesAvailable: false,
+            isAutoRecordGamesAvailable: true,
+            autoRecordGamesEnabled: true,
+            activeGameName: "Balatro",
+            showCursorInRecordings: false,
+            cameraOverlayPosition: "topLeft",
+            cameraOverlaySize: "large",
+            warnings: ["Low disk space"]
+        )
+
+        let tick = CompanionTelemetryTick(
+            recordingElapsedSeconds: 42.0,
+            extendedBufferElapsedSeconds: 120.0,
+            sessionElapsedSeconds: 88.0,
+            bufferedSeconds: 30.0,
+            bufferMemoryBytes: 64_000_000,
+            bufferMemoryFormatted: "64 MB"
+        )
+
+        let updated = initial.applying(tick)
+        XCTAssertEqual(updated.recordingElapsedSeconds, 42.0)
+        XCTAssertEqual(updated.extendedBufferElapsedSeconds, 120.0)
+        XCTAssertEqual(updated.sessionElapsedSeconds, 88.0)
+        XCTAssertEqual(updated.bufferedSeconds, 30.0)
+        XCTAssertEqual(updated.bufferMemoryBytes, 64_000_000)
+        XCTAssertEqual(updated.bufferMemoryFormatted, "64 MB")
+
+        XCTAssertTrue(updated.isCameraOverlayEnabled)
+        XCTAssertTrue(updated.isCameraOverlayAvailable)
+        XCTAssertEqual(updated.microphoneGain, 2.5, accuracy: 0.001)
+        XCTAssertEqual(updated.microphoneGainMax, 4.0, accuracy: 0.001)
+        XCTAssertFalse(updated.isExtendedReplayAvailable)
+        XCTAssertFalse(updated.isAudioMixingAvailable)
+        XCTAssertFalse(updated.isQuickSavePresetsAvailable)
+        XCTAssertFalse(updated.isCaptureProfilesAvailable)
+        XCTAssertTrue(updated.isAutoRecordGamesAvailable)
+        XCTAssertTrue(updated.autoRecordGamesEnabled)
+        XCTAssertEqual(updated.activeGameName, "Balatro")
+        XCTAssertFalse(updated.showCursorInRecordings)
+        XCTAssertEqual(updated.cameraOverlayPosition, "topLeft")
+        XCTAssertEqual(updated.cameraOverlaySize, "large")
+        XCTAssertEqual(updated.warnings, ["Low disk space"])
+    }
+
     func testDurationFormatter() {
         XCTAssertEqual(formatDurationSeconds(0.0), "00:00")
         XCTAssertEqual(formatDurationSeconds(5.2), "00:05")

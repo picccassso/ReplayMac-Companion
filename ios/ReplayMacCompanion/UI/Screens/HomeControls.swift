@@ -105,35 +105,49 @@ public enum HomeControlLabels {
     }
 
     public static func tiles(_ snapshot: CompanionStateSnapshot) -> [ControlTileSpec] {
-        var tiles = [
-            saveReplay(snapshot),
-            saveExtendedReplay(snapshot),
-            replayBuffer(snapshot),
-            session(snapshot),
+        var tiles: [ControlTileSpec] = [saveReplay(snapshot)]
+        if snapshot.isExtendedReplayAvailable {
+            tiles.append(saveExtendedReplay(snapshot))
+        }
+        tiles.append(replayBuffer(snapshot))
+        if snapshot.isSessionRecordingAvailable {
+            tiles.append(session(snapshot))
+        }
+        tiles.append(
             audioSource(
                 control: .microphone,
                 title: "Microphone",
                 isEnabled: snapshot.isMicrophoneEnabled,
-                isMuted: snapshot.isMicrophoneMuted
-            ),
-            systemAudioSource(snapshot)
-        ]
+                isMuted: snapshot.isMicrophoneMuted,
+                hasSecondaryAction: snapshot.isAudioMixingAvailable
+            )
+        )
+        tiles.append(systemAudioSource(snapshot))
         if snapshot.isCameraOverlayAvailable {
             tiles.append(camera(snapshot))
         }
         return tiles
     }
 
+    public static func autoRecordStatusLabel(_ snapshot: CompanionStateSnapshot) -> String? {
+        guard snapshot.autoRecordGamesEnabled else { return nil }
+        if let game = snapshot.activeGameName?.trimmingCharacters(in: .whitespacesAndNewlines), !game.isEmpty {
+            return "Auto-recording · \(game)"
+        }
+        return "Waiting for a game…"
+    }
+
     public static func setupPillLabel(_ snapshot: CompanionStateSnapshot) -> String? {
         guard snapshot.hasCaptureSetupOptions else { return nil }
-        let parts = [snapshot.activeDisplayName, snapshot.activeProfileName]
+        let parts = [snapshot.activeDisplayName, snapshot.isCaptureProfilesAvailable ? snapshot.activeProfileName : nil]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         return parts.isEmpty ? "Display & Profiles" : parts.joined(separator: " · ")
     }
 
-    public static func volumePercentageLabel(_ volume: Double) -> String {
-        let clamped = min(max(volume, 0.0), 1.0)
+    public static func volumePercentageLabel(_ volume: Double, max maxGain: Double = 1.0) -> String {
+        let upper = Swift.max(1.0, maxGain)
+        let clamped = min(Swift.max(volume, 0.0), upper)
         return "\(Int((clamped * 100.0).rounded()))%"
     }
 
@@ -231,7 +245,8 @@ public enum HomeControlLabels {
         control: HomeControl,
         title: String,
         isEnabled: Bool,
-        isMuted: Bool
+        isMuted: Bool,
+        hasSecondaryAction: Bool = true
     ) -> ControlTileSpec {
         let subtitle: String
         let tone: TileTone
@@ -252,7 +267,7 @@ public enum HomeControlLabels {
             subtitle: subtitle,
             tone: tone,
             isEnabled: true,
-            hasSecondaryAction: true
+            hasSecondaryAction: hasSecondaryAction
         )
     }
 
@@ -294,7 +309,7 @@ public enum HomeControlLabels {
             subtitle: subtitle,
             tone: tone,
             isEnabled: true,
-            hasSecondaryAction: true
+            hasSecondaryAction: snapshot.isAudioMixingAvailable
         )
     }
 }

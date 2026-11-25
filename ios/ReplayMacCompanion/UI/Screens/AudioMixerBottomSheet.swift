@@ -1,15 +1,19 @@
 import SwiftUI
+import UIKit
 
 public struct AudioMixerBottomSheet: View {
     @Environment(\.themePalette) private var palette
 
     public var snapshot: CompanionStateSnapshot
+    public var audioLevels: CompanionAudioLevelsMessage
     public var onToggleMicrophone: () -> Void
     public var onToggleSystemAudio: () -> Void
-    public var onSetMicrophoneVolume: (Double) -> Void
-    public var onSetSystemAudioVolume: (Double) -> Void
+    public var onSetMicrophoneVolume: (Double, Bool) -> Void
+    public var onSetSystemAudioVolume: (Double, Bool) -> Void
     public var onToggleAppMute: (String) -> Void
     public var onUnmuteAllApps: () -> Void
+    public var onSubscribeAudioLevels: () -> Void
+    public var onUnsubscribeAudioLevels: () -> Void
     public var onDismiss: () -> Void
 
     @State private var micSliderValue: Double = 1.0
@@ -19,26 +23,36 @@ public struct AudioMixerBottomSheet: View {
 
     public init(
         snapshot: CompanionStateSnapshot,
+        audioLevels: CompanionAudioLevelsMessage = CompanionAudioLevelsMessage(),
         onToggleMicrophone: @escaping () -> Void,
         onToggleSystemAudio: @escaping () -> Void,
-        onSetMicrophoneVolume: @escaping (Double) -> Void,
-        onSetSystemAudioVolume: @escaping (Double) -> Void,
+        onSetMicrophoneVolume: @escaping (Double, Bool) -> Void,
+        onSetSystemAudioVolume: @escaping (Double, Bool) -> Void,
         onToggleAppMute: @escaping (String) -> Void,
         onUnmuteAllApps: @escaping () -> Void,
+        onSubscribeAudioLevels: @escaping () -> Void = {},
+        onUnsubscribeAudioLevels: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         self.snapshot = snapshot
+        self.audioLevels = audioLevels
         self.onToggleMicrophone = onToggleMicrophone
         self.onToggleSystemAudio = onToggleSystemAudio
         self.onSetMicrophoneVolume = onSetMicrophoneVolume
         self.onSetSystemAudioVolume = onSetSystemAudioVolume
         self.onToggleAppMute = onToggleAppMute
         self.onUnmuteAllApps = onUnmuteAllApps
+        self.onSubscribeAudioLevels = onSubscribeAudioLevels
+        self.onUnsubscribeAudioLevels = onUnsubscribeAudioLevels
         self.onDismiss = onDismiss
     }
 
     private var hasMutedApps: Bool {
         snapshot.audioApps.contains(where: \.isMuted)
+    }
+
+    private var maxMicGain: Double {
+        max(1.0, snapshot.microphoneGainMax)
     }
 
     public var body: some View {
@@ -77,10 +91,14 @@ public struct AudioMixerBottomSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(palette.cardColor.ignoresSafeArea())
         .onAppear {
-            micSliderValue = snapshot.microphoneVolume
+            micSliderValue = snapshot.microphoneGain
             systemSliderValue = snapshot.systemAudioVolume
+            onSubscribeAudioLevels()
         }
-        .onChange(of: snapshot.microphoneVolume) { newValue in
+        .onDisappear {
+            onUnsubscribeAudioLevels()
+        }
+        .onChange(of: snapshot.microphoneGain) { newValue in
             if !isEditingMic {
                 micSliderValue = newValue
             }
@@ -104,18 +122,26 @@ public struct AudioMixerBottomSheet: View {
                         isEnabled: snapshot.isMicrophoneEnabled,
                         isMuted: snapshot.isMicrophoneMuted,
                         value: $micSliderValue,
+                        maxValue: maxMicGain,
+                        liveLevel: audioLevels.microphone,
+                        supportsBoostReset: true,
                         onToggleMute: {
                             CompanionHaptics.tap()
                             onToggleMicrophone()
                         },
+                        onResetToUnity: {
+                            CompanionHaptics.tap()
+                            micSliderValue = 1.0
+                            onSetMicrophoneVolume(1.0, true)
+                        },
                         onEditingChanged: { editing in
                             isEditingMic = editing
                             if !editing {
-                                onSetMicrophoneVolume(micSliderValue)
+                                onSetMicrophoneVolume(micSliderValue, true)
                             }
                         },
                         onValueChange: { val in
-                            onSetMicrophoneVolume(val)
+                            onSetMicrophoneVolume(val, false)
                         }
                     )
 
@@ -127,18 +153,22 @@ public struct AudioMixerBottomSheet: View {
                         isEnabled: snapshot.isSystemAudioEnabled,
                         isMuted: snapshot.isSystemAudioMuted,
                         value: $systemSliderValue,
+                        maxValue: 1.0,
+                        liveLevel: audioLevels.systemAudio,
+                        supportsBoostReset: false,
                         onToggleMute: {
                             CompanionHaptics.tap()
                             onToggleSystemAudio()
                         },
+                        onResetToUnity: {},
                         onEditingChanged: { editing in
                             isEditingSystem = editing
                             if !editing {
-                                onSetSystemAudioVolume(systemSliderValue)
+                                onSetSystemAudioVolume(systemSliderValue, true)
                             }
                         },
                         onValueChange: { val in
-                            onSetSystemAudioVolume(val)
+                            onSetSystemAudioVolume(val, false)
                         }
                     )
                 }
@@ -153,12 +183,18 @@ public struct AudioMixerBottomSheet: View {
         isEnabled: Bool,
         isMuted: Bool,
         value: Binding<Double>,
+        maxValue: Double,
+        liveLevel: Double,
+        supportsBoostReset: Bool,
         onToggleMute: @escaping () -> Void,
+        onResetToUnity: @escaping () -> Void,
         onEditingChanged: @escaping (Bool) -> Void,
         onValueChange: @escaping (Double) -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        let isBoosted = isEnabled && value.wrappedValue > 1.005
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(!isEnabled ? AppColors.textSecondary : (isMuted ? AppColors.warning : palette.accentColor))
@@ -168,43 +204,70 @@ public struct AudioMixerBottomSheet: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(AppColors.textPrimary)
 
+                if isBoosted {
+                    Text("Boost")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(AppColors.warning)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(AppColors.warning.opacity(0.16), in: Capsule())
+                }
+
                 Spacer()
 
-                Text(isEnabled ? HomeControlLabels.volumePercentageLabel(value.wrappedValue) : "Off on Mac")
+                Text(isEnabled ? HomeControlLabels.volumePercentageLabel(value.wrappedValue, max: maxValue) : "Off on Mac")
                     .font(.system(size: 13, weight: .medium).monospacedDigit())
-                    .foregroundColor(AppColors.textSecondary)
+                    .foregroundColor(isBoosted ? AppColors.warning : AppColors.textSecondary)
 
-                if isEnabled {
-                    Button(action: onToggleMute) {
-                        Text(isMuted ? "Unmute" : "Mute")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(isMuted ? AppColors.warning : AppColors.textPrimary)
-                            .padding(.horizontal, 10)
+                if supportsBoostReset && isBoosted {
+                    Button(action: onResetToUnity) {
+                        Text("100%")
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundColor(palette.accentColor)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 5)
-                            .background(
-                                (isMuted ? AppColors.warning.opacity(0.18) : Color.white.opacity(0.08)),
-                                in: Capsule()
-                            )
+                            .background(palette.accentColor.opacity(0.14), in: Capsule())
                     }
                     .buttonStyle(GlassPressableStyle())
+                    .accessibilityLabel("Reset microphone gain to 100 percent")
                 }
+
+                Button(action: onToggleMute) {
+                    Text(!isEnabled ? "Enable" : (isMuted ? "Unmute" : "Mute"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(!isEnabled ? palette.accentColor : (isMuted ? AppColors.warning : AppColors.textPrimary))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            !isEnabled
+                                ? palette.accentColor.opacity(0.16)
+                                : (isMuted ? AppColors.warning.opacity(0.18) : AppColors.controlPillBackground),
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(GlassPressableStyle())
             }
 
             Slider(
                 value: Binding(
-                    get: { value.wrappedValue },
+                    get: { min(max(value.wrappedValue, 0.0), maxValue) },
                     set: { newValue in
                         value.wrappedValue = newValue
                         onValueChange(newValue)
                     }
                 ),
-                in: 0.0...1.0,
+                in: 0.0...maxValue,
                 step: 0.01,
                 onEditingChanged: onEditingChanged
             )
-            .tint(isMuted ? AppColors.warning : palette.accentColor)
+            .tint(isMuted ? AppColors.warning : (isBoosted ? AppColors.warning : palette.accentColor))
             .disabled(!isEnabled)
             .opacity(isEnabled ? 1.0 : 0.45)
+
+            AudioLevelMeterBar(
+                level: (isEnabled && !isMuted) ? liveLevel : 0.0,
+                isMuted: isMuted || !isEnabled
+            )
         }
     }
 
@@ -273,7 +336,7 @@ public struct AudioMixerBottomSheet: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(
-                        (app.isMuted ? AppColors.warning.opacity(0.18) : Color.white.opacity(0.06)),
+                        (app.isMuted ? AppColors.warning.opacity(0.18) : AppColors.controlPillBackground),
                         in: Capsule()
                     )
             }
@@ -314,7 +377,7 @@ public struct AudioMixerBottomSheet: View {
                 .foregroundColor(app.isMuted ? AppColors.warning : palette.accentColor)
                 .frame(width: 32, height: 32)
                 .background(
-                    (app.isMuted ? AppColors.warning.opacity(0.16) : Color.white.opacity(0.06)),
+                    (app.isMuted ? AppColors.warning.opacity(0.16) : AppColors.controlPillBackground),
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
         }
@@ -328,5 +391,35 @@ public struct AudioMixerBottomSheet: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+private struct AudioLevelMeterBar: View {
+    let level: Double
+    let isMuted: Bool
+
+    var body: some View {
+        let clamped = min(max(level, 0.0), 1.0)
+
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(AppColors.trackBackground)
+
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [AppColors.success, AppColors.warning, AppColors.danger],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: max(0, geo.size.width * CGFloat(clamped)))
+                    .opacity(isMuted ? 0.25 : 0.95)
+                    .animation(.easeOut(duration: 0.08), value: clamped)
+            }
+        }
+        .frame(height: 5)
+        .accessibilityLabel("Audio level \(Int((clamped * 100).rounded())) percent")
     }
 }

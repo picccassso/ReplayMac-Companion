@@ -30,6 +30,7 @@ data class DemoCompanionState(
     val saveStatus: String,
     /** What the save in progress will produce, while [saveStatus] is "saving". */
     val pendingSave: DemoClipKind?,
+    val pendingSaveDurationOverride: Double? = null,
     val recordingElapsedSeconds: Double,
     val extendedBufferElapsedSeconds: Double,
     val sessionElapsedSeconds: Double,
@@ -39,9 +40,15 @@ data class DemoCompanionState(
     val longBufferDurationSeconds: Int,
     val isMicrophoneMuted: Boolean,
     val microphoneVolume: Double,
+    val microphoneGainMax: Double = 4.0,
     val isSystemAudioMuted: Boolean,
     val systemAudioVolume: Double,
     val isCameraOverlayEnabled: Boolean = false,
+    val cameraOverlayPosition: String? = "bottomRight",
+    val cameraOverlaySize: String? = "medium",
+    val showCursorInRecordings: Boolean = true,
+    val autoRecordGamesEnabled: Boolean = false,
+    val activeGameName: String? = null,
     val audioApps: List<CompanionAudioApp>,
     val displays: List<CompanionDisplayInfo>,
     val profiles: List<CompanionProfileSummary>,
@@ -76,6 +83,7 @@ data class DemoCompanionState(
             longBufferDurationSeconds = 300,
             isMicrophoneMuted = false,
             microphoneVolume = 0.8,
+            microphoneGainMax = 4.0,
             isSystemAudioMuted = false,
             systemAudioVolume = 1.0,
             audioApps = DemoSampleData.audioApps,
@@ -138,24 +146,39 @@ data class DemoCompanionState(
     fun saveReplay(): DemoCompanionState =
         startSave(DemoClipKind.REPLAY, toSnapshot().canSaveQuickReplay)
 
+    fun saveReplayDuration(durationSeconds: Int): DemoCompanionState {
+        val clamped = durationSeconds.coerceAtLeast(1).toDouble()
+        val canSave = isRecording && !toSnapshot().isSaveInProgress &&
+            (bufferedSeconds >= 1.0 || extendedBufferElapsedSeconds >= 1.0)
+        return startSave(DemoClipKind.REPLAY, canSave, durationOverride = clamped)
+    }
+
     fun saveExtendedReplay(): DemoCompanionState =
         startSave(DemoClipKind.EXTENDED_REPLAY, toSnapshot().canSaveExtendedReplay)
 
-    private fun startSave(kind: DemoClipKind, canSave: Boolean): DemoCompanionState = when {
+    private fun startSave(
+        kind: DemoClipKind,
+        canSave: Boolean,
+        durationOverride: Double? = null
+    ): DemoCompanionState = when {
         saveStatus == DemoSaveStatus.SAVING -> this
-        !canSave -> copy(saveStatus = DemoSaveStatus.FAILED, pendingSave = null)
-        else -> copy(saveStatus = DemoSaveStatus.SAVING, pendingSave = kind)
+        !canSave -> copy(saveStatus = DemoSaveStatus.FAILED, pendingSave = null, pendingSaveDurationOverride = null)
+        else -> copy(saveStatus = DemoSaveStatus.SAVING, pendingSave = kind, pendingSaveDurationOverride = durationOverride)
     }
 
     /** The save in progress lands as a new clip of whatever the buffer holds now. */
     fun finishSave(now: Long): DemoCompanionState {
         val kind = pendingSave ?: return this
         if (saveStatus != DemoSaveStatus.SAVING) return this
-        val duration = when (kind) {
+        val duration = pendingSaveDurationOverride ?: when (kind) {
             DemoClipKind.EXTENDED_REPLAY -> min(extendedBufferElapsedSeconds, longBufferDurationSeconds.toDouble())
             else -> bufferedSeconds
         }
-        return copy(saveStatus = DemoSaveStatus.SAVED, pendingSave = null).addingClip(kind, duration, now)
+        return copy(
+            saveStatus = DemoSaveStatus.SAVED,
+            pendingSave = null,
+            pendingSaveDurationOverride = null
+        ).addingClip(kind, duration, now)
     }
 
     /** Clears "saved" or "failed". A save still in progress is left alone. */
@@ -168,15 +191,27 @@ data class DemoCompanionState(
 
     fun toggleSystemAudio(): DemoCompanionState = copy(isSystemAudioMuted = !isSystemAudioMuted)
 
-    // ==================== Camera ====================
+    fun pushToMute(active: Boolean): DemoCompanionState = copy(isMicrophoneMuted = active)
+
+    // ==================== Camera & Capture ====================
 
     fun toggleCamera(): DemoCompanionState = copy(isCameraOverlayEnabled = !isCameraOverlayEnabled)
 
+    fun toggleCursor(): DemoCompanionState = copy(showCursorInRecordings = !showCursorInRecordings)
+
+    fun toggleAutoRecordGames(): DemoCompanionState = copy(autoRecordGamesEnabled = !autoRecordGamesEnabled)
+
+    fun setCameraLayout(position: String?, size: String?): DemoCompanionState = copy(
+        cameraOverlayPosition = position ?: cameraOverlayPosition,
+        cameraOverlaySize = size ?: cameraOverlaySize
+    )
+
     fun setVolume(target: String, volume: Double): DemoCompanionState {
-        val clamped = volume.coerceIn(0.0, 1.0)
         return when (target) {
-            CompanionVolumeTargets.MICROPHONE -> copy(microphoneVolume = clamped)
-            CompanionVolumeTargets.SYSTEM_AUDIO -> copy(systemAudioVolume = clamped)
+            CompanionVolumeTargets.MICROPHONE ->
+                copy(microphoneVolume = volume.coerceIn(0.0, maxOf(1.0, microphoneGainMax)))
+            CompanionVolumeTargets.SYSTEM_AUDIO ->
+                copy(systemAudioVolume = volume.coerceIn(0.0, 1.0))
             else -> this
         }
     }
@@ -225,6 +260,48 @@ data class DemoCompanionState(
 
     fun revealClip(clipId: String): DemoCompanionState =
         if (clip(clipId) == null) this else copy(lastRevealedClipId = clipId)
+
+    fun toggleClipFavorite(clipId: String): DemoCompanionState {
+        if (clip(clipId) == null) return this
+        return copy(
+            recentClips = recentClips.map {
+                if (it.id == clipId) it.copy(isFavorite = !it.isFavorite) else it
+            }
+        )
+    }
+
+    fun updateClipMetadata(
+        clipId: String,
+        isFavorite: Boolean? = null,
+        tags: List<String>? = null,
+        note: String? = null
+    ): DemoCompanionState {
+        if (clip(clipId) == null) return this
+        return copy(
+            recentClips = recentClips.map {
+                if (it.id == clipId) {
+                    it.copy(
+                        isFavorite = isFavorite ?: it.isFavorite,
+                        tags = tags ?: it.tags,
+                        note = note ?: it.note
+                    )
+                } else {
+                    it
+                }
+            }
+        )
+    }
+
+    fun renameClip(clipId: String, newName: String): DemoCompanionState {
+        val sanitized = newName.trim().replace("/", "-").replace(":", "-")
+        if (sanitized.isEmpty() || clip(clipId) == null) return this
+        val finalName = if (sanitized.endsWith(".mp4", ignoreCase = true)) sanitized else "$sanitized.mp4"
+        return copy(
+            recentClips = recentClips.map {
+                if (it.id == clipId) it.copy(filename = finalName) else it
+            }
+        )
+    }
 
     fun clip(clipId: String): CompanionClipSummary? = recentClips.firstOrNull { it.id == clipId }
 
@@ -281,12 +358,25 @@ data class DemoCompanionState(
         isMicrophoneMuted = isMicrophoneMuted,
         isSystemAudioEnabled = true,
         isSystemAudioMuted = isSystemAudioMuted,
-        microphoneVolume = microphoneVolume,
+        microphoneVolume = microphoneVolume.coerceIn(0.0, 1.0),
+        microphoneGain = microphoneVolume,
+        microphoneGainMax = microphoneGainMax,
         systemAudioVolume = systemAudioVolume,
         perAppAudioEnabled = false,
         isCameraOverlayEnabled = isCameraOverlayEnabled,
         // The demo Mac has Camera Overlay switched on, so the tile is there to try.
         isCameraOverlayAvailable = true,
+        isExtendedReplayAvailable = true,
+        isSessionRecordingAvailable = true,
+        isAudioMixingAvailable = true,
+        isQuickSavePresetsAvailable = true,
+        isCaptureProfilesAvailable = true,
+        isAutoRecordGamesAvailable = true,
+        autoRecordGamesEnabled = autoRecordGamesEnabled,
+        activeGameName = activeGameName,
+        showCursorInRecordings = showCursorInRecordings,
+        cameraOverlayPosition = cameraOverlayPosition,
+        cameraOverlaySize = cameraOverlaySize,
         audioApps = audioApps,
         displays = displays,
         profiles = profiles,

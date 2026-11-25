@@ -6,11 +6,11 @@ import androidx.compose.ui.graphics.SolidColor
 
 /** How glass panels are drawn, mirroring the Mac's `glassPanel` styles. */
 enum class SurfaceStyle(val displayName: String) {
-    /** Today's look: white 7% glass over the canvas. */
+    /** Today's look: translucent glass over the canvas. */
     Glass("Liquid Glass"),
     /** The card colour with a faint accent wash and an accent rim. */
     TintedGlass("Tinted Glass"),
-    /** The opaque card colour with a quiet white rim. */
+    /** The opaque card colour with a quiet rim. */
     Matte("Solid Matte");
 
     companion object {
@@ -25,8 +25,7 @@ enum class SurfaceStyle(val displayName: String) {
 
 /**
  * The theme-driven colours the UI draws with, already resolved from the
- * Mac's theme (see [ThemeResolver]). Text and semantic colours stay in
- * [AppColors] and never change with the theme.
+ * Mac's theme (see [ThemeResolver]). Semantic colours stay in [AppColors].
  */
 data class ThemePalette(
     /** The window background. */
@@ -42,7 +41,17 @@ data class ThemePalette(
     val useGradient: Boolean,
     val surfaceStyle: SurfaceStyle,
     /** The Mac's atmosphere, for display; null for today's look. */
-    val atmosphereName: String?
+    val atmosphereName: String?,
+    val isLight: Boolean = false,
+    val textPrimary: Color = if (isLight) Color(0xFF111113) else Color(0xFFF5F5F7),
+    val textSecondary: Color = if (isLight) Color(0x991C1C1E) else Color(0x99EBEBF5),
+    val textTertiary: Color = if (isLight) Color(0x4D1C1C1E) else Color(0x4DEBEBF5),
+    val surfaceGlass: Color = if (isLight) Color(0xB8FFFFFF) else Color(0x12FFFFFF),
+    val surfaceGlassSubtle: Color = if (isLight) Color(0x80FFFFFF) else Color(0x0AFFFFFF),
+    val glassBorder: Color = if (isLight) Color(0x1F000000) else Color(0x1FFFFFFF),
+    val glassBorderHighlight: Color = if (isLight) Color(0x38000000) else Color(0x40FFFFFF),
+    val separator: Color = if (isLight) Color(0x1A000000) else Color(0x1AFFFFFF),
+    val indicatorIdle: Color = if (isLight) Color(0xFF8E8E93) else Color(0xFF636366)
 ) {
     /** What a solid accent control is filled with: the gradient when on, otherwise the plain accent. */
     val accentFill: Brush
@@ -56,6 +65,11 @@ data class ThemePalette(
         val DefaultCanvas = Color(0xFF111113)
         val DefaultCard = Color(0xFF1C1C1E)
         val DefaultAccent = Color(0xFF0A84FF)
+
+        val DefaultLightCanvas = Color(0xFFF2F2F7)
+        val DefaultLightCard = Color(0xFFFFFFFF)
+        val DefaultLightAccent = Color(0xFF007AFF)
+
         /** The dark label used on accents too light for white. */
         val DarkOnAccent = Color(0xFF111113)
 
@@ -68,7 +82,20 @@ data class ThemePalette(
             onAccent = Color.White,
             useGradient = false,
             surfaceStyle = SurfaceStyle.Glass,
-            atmosphereName = null
+            atmosphereName = null,
+            isLight = false
+        )
+
+        val DefaultLight = ThemePalette(
+            canvas = DefaultLightCanvas,
+            card = DefaultLightCard,
+            accent = DefaultLightAccent,
+            accentSecondary = DefaultLightAccent,
+            onAccent = Color.White,
+            useGradient = false,
+            surfaceStyle = SurfaceStyle.Glass,
+            atmosphereName = null,
+            isLight = true
         )
     }
 }

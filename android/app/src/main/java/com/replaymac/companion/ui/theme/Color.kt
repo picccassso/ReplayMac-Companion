@@ -1,11 +1,11 @@
 package com.replaymac.companion.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * The colours that never change with the Mac's theme: Apple's label greys,
- * the semantic red, green and orange, and translucent white fills for glass.
- * Canvas, card and accent come from the theme instead (see [AppTheme.palette]).
+ * Semantic colours plus theme-reactive surface/label getters backed by [AppTheme.palette].
+ * Canvas, card and accent come from [AppTheme.palette].
  */
 object AppColors {
     val Danger = Color(0xFFFF453A)
@@ -16,25 +16,34 @@ object AppColors {
 
     val Warning = Color(0xFFFF9F0A)
 
-    /**
-     * White 7%: Liquid Glass panels' tint, and a plain fill for small wells
-     * (icon backgrounds, slider tracks). Panels themselves take the theme's
-     * surface style through `Modifier.glass`.
-     */
-    val SurfaceGlass = Color(0x12FFFFFF)
-    /** Quieter fill for controls that sit inside a glass panel. */
-    val SurfaceGlassSubtle = Color(0x0AFFFFFF)
+    val SurfaceGlass: Color
+        @Composable get() = AppTheme.palette.surfaceGlass
 
-    val GlassBorder = Color(0x1FFFFFFF)
-    val GlassBorderHighlight = Color(0x40FFFFFF)
-    val Separator = Color(0x1AFFFFFF)
+    val SurfaceGlassSubtle: Color
+        @Composable get() = AppTheme.palette.surfaceGlassSubtle
 
-    val TextPrimary = Color(0xFFF5F5F7)
-    val TextSecondary = Color(0x99EBEBF5)
-    val TextTertiary = Color(0x4DEBEBF5)
+    val GlassBorder: Color
+        @Composable get() = AppTheme.palette.glassBorder
+
+    val GlassBorderHighlight: Color
+        @Composable get() = AppTheme.palette.glassBorderHighlight
+
+    val Separator: Color
+        @Composable get() = AppTheme.palette.separator
+
+    val TextPrimary: Color
+        @Composable get() = AppTheme.palette.textPrimary
+
+    val TextSecondary: Color
+        @Composable get() = AppTheme.palette.textSecondary
+
+    val TextTertiary: Color
+        @Composable get() = AppTheme.palette.textTertiary
 
     val IndicatorActive = Danger
-    val IndicatorIdle = Color(0xFF636366)
+
+    val IndicatorIdle: Color
+        @Composable get() = AppTheme.palette.indicatorIdle
 }
 
 /** Corner radii shared with the desktop's AppTheme (8 / 12 / 18), scaled for touch. */

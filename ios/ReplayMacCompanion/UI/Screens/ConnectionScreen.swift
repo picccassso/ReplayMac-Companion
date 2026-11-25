@@ -19,6 +19,7 @@ public struct ConnectionScreen: View {
     public var onCancelConnection: () -> Void
     public var onDismissError: () -> Void
     public var onOpenTutorial: () -> Void
+    public var onOpenQRScanner: () -> Void
     public var onTryDemo: () -> Void
 
     @State private var macToForget: RememberedMac? = nil
@@ -41,6 +42,7 @@ public struct ConnectionScreen: View {
         onCancelConnection: @escaping () -> Void,
         onDismissError: @escaping () -> Void = {},
         onOpenTutorial: @escaping () -> Void = {},
+        onOpenQRScanner: @escaping () -> Void = {},
         onTryDemo: @escaping () -> Void = {}
     ) {
         self.connectionState = connectionState
@@ -60,6 +62,7 @@ public struct ConnectionScreen: View {
         self.onCancelConnection = onCancelConnection
         self.onDismissError = onDismissError
         self.onOpenTutorial = onOpenTutorial
+        self.onOpenQRScanner = onOpenQRScanner
         self.onTryDemo = onTryDemo
     }
 
@@ -126,6 +129,7 @@ public struct ConnectionScreen: View {
                     ConnectionHeader(
                         isDiscovering: isDiscovering,
                         onRefresh: onRefreshDiscovery,
+                        onOpenQRScanner: onOpenQRScanner,
                         onOpenTutorial: onOpenTutorial
                     )
 
@@ -290,6 +294,13 @@ public struct ConnectionScreen: View {
                         onConnect(manualHost, manualPort)
                     }
                     .frame(maxWidth: .infinity)
+
+                    GlassButton(
+                        text: "Scan QR Code",
+                        icon: "qrcode.viewfinder",
+                        onClick: onOpenQRScanner
+                    )
+                    .frame(maxWidth: .infinity)
                 }
                 .padding(16)
             }
@@ -304,6 +315,7 @@ private struct ConnectionHeader: View {
 
     let isDiscovering: Bool
     let onRefresh: () -> Void
+    let onOpenQRScanner: () -> Void
     let onOpenTutorial: () -> Void
 
     var body: some View {
@@ -322,6 +334,14 @@ private struct ConnectionHeader: View {
             Spacer()
 
             GlassButtonGroup {
+                GroupIconButton(
+                    systemImage: "qrcode.viewfinder",
+                    contentDescription: "Scan QR code",
+                    tint: palette.accentColor,
+                    selected: false,
+                    onClick: onOpenQRScanner
+                )
+
                 GroupIconButton(
                     systemImage: "questionmark.circle",
                     contentDescription: "Quick guide",
@@ -483,7 +503,7 @@ private struct PreviouslyConnectedRow: View {
                                 .foregroundColor(AppColors.textSecondary)
                         }
                     } else {
-                        Text("Offline")
+                        Text(item.mac.networkEndpoint != nil ? "Offline · Try last IP" : "Offline")
                             .font(.system(size: 12))
                             .foregroundColor(AppColors.textTertiary)
                     }
@@ -502,7 +522,7 @@ private struct PreviouslyConnectedRow: View {
 
             AccentButton(
                 text: "Connect",
-                enabled: item.isOnline,
+                enabled: item.onlineEndpoint != nil || item.mac.networkEndpoint != nil,
                 onClick: onConnect
             )
         }

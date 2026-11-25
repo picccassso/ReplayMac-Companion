@@ -16,7 +16,7 @@ public struct GlassBackground<Content: View>: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(0.05), location: 0),
+                    .init(color: Color.white.opacity(palette.isLight ? 0.32 : 0.05), location: 0),
                     .init(color: Color.clear, location: 0.5)
                 ],
                 startPoint: .top,

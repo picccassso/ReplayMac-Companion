@@ -135,12 +135,11 @@ private fun MatchMacRow(matchMac: Boolean, onChange: (Boolean) -> Unit) {
                     color = AppColors.TextPrimary
                 )
                 Text(
-                    text = "Use the colours from ReplayCap on your Mac.",
+                    text = "Use the colours and appearance mode from ReplayCap on your Mac.",
                     style = MaterialTheme.typography.labelSmall,
                     color = AppColors.TextSecondary
                 )
             }
-            // The row handles the toggle, so the switch itself only shows the state.
             Switch(
                 checked = matchMac,
                 onCheckedChange = null,
@@ -165,11 +164,22 @@ private fun MatchMacRow(matchMac: Boolean, onChange: (Boolean) -> Unit) {
 private fun MacThemeSection(theme: CompanionTheme?, isApplied: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(title = "Your Mac's Theme")
-        val dark = theme?.dark
-        if (theme == null || dark == null) {
+        val paletteIsLight = AppTheme.palette.isLight
+        val activeColors = if (paletteIsLight) (theme?.light ?: theme?.dark) else (theme?.dark ?: theme?.light)
+        if (theme == null || activeColors == null) {
             AppearanceInfoBox("Update ReplayCap on your Mac to share its theme.")
             return@Column
         }
+        val schemeLabel = when (theme.colorScheme.lowercase()) {
+            "light" -> "Light"
+            "dark" -> "Dark"
+            "system" -> "System"
+            else -> null
+        }
+        val subtitleParts = listOfNotNull(
+            SurfaceStyle.fromWire(theme.surfaceStyle).displayName,
+            schemeLabel
+        ).joinToString(" · ")
         val emphasis by animateFloatAsState(if (isApplied) 1f else 0.55f, label = "macThemeEmphasis")
         GlassCard(
             modifier = Modifier.fillMaxWidth().alpha(emphasis),
@@ -189,13 +199,12 @@ private fun MacThemeSection(theme: CompanionTheme?, isApplied: Boolean) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = SurfaceStyle.fromWire(theme.surfaceStyle).displayName,
+                        text = subtitleParts,
                         style = MaterialTheme.typography.labelSmall,
                         color = AppColors.TextSecondary
                     )
                 }
-                // The Mac's own colours, before the phone's fallbacks or the native rule.
-                SwatchRow(listOf(dark.canvas, dark.card, dark.accent, dark.accentSecondary))
+                SwatchRow(listOf(activeColors.canvas, activeColors.card, activeColors.accent, activeColors.accentSecondary))
             }
         }
     }
@@ -262,7 +271,7 @@ private fun SwatchRow(hexes: List<String>) {
                 modifier = Modifier
                     .size(20.dp)
                     .background(ThemeHex.parse(hex) ?: ThemePalette.DefaultCard, CircleShape)
-                    .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                    .border(0.75.dp, AppColors.GlassBorderHighlight, CircleShape)
             )
         }
     }

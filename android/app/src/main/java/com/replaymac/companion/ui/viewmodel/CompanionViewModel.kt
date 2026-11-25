@@ -11,7 +11,13 @@ import com.replaymac.companion.data.model.MacEndpoint
 import com.replaymac.companion.data.model.PreviouslyConnectedItem
 import com.replaymac.companion.data.model.RememberedMac
 import com.replaymac.companion.data.network.CompanionWebSocketClient
+import com.replaymac.companion.data.network.QrPairingPayload
+import com.replaymac.companion.data.repository.ActionFeedbackState
+import com.replaymac.companion.data.repository.AudioLevelsState
+import com.replaymac.companion.data.repository.ClipMediaState
 import com.replaymac.companion.data.repository.CompanionRepository
+import com.replaymac.companion.data.repository.DeckConfig
+import com.replaymac.companion.ui.screens.HomeControl
 import com.replaymac.companion.ui.theme.ThemePalette
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +35,10 @@ class CompanionViewModel(
     val connectionState: StateFlow<ConnectionState> = repository.connectionState
     val snapshot: StateFlow<CompanionStateSnapshot> = repository.snapshot
     val thumbnails: StateFlow<Map<String, String>> = repository.thumbnails
+    val audioLevels: StateFlow<AudioLevelsState> = repository.audioLevels
+    val actionFeedback: StateFlow<ActionFeedbackState?> = repository.actionFeedback
+    val clipMediaStates: StateFlow<Map<String, ClipMediaState>> = repository.clipMediaStates
+    val deckConfig: StateFlow<DeckConfig> = repository.deckConfig
     val discoveredMacs: StateFlow<List<DiscoveredMac>> = repository.discoveredMacs
     val isDiscovering: StateFlow<Boolean> = repository.isDiscovering
     val keepScreenAwake: StateFlow<Boolean> = repository.keepScreenAwake
@@ -77,8 +87,11 @@ class CompanionViewModel(
     private val _showTutorialDialog = MutableStateFlow(!repository.hasSeenOnboarding.value)
     val showTutorialDialog: StateFlow<Boolean> = _showTutorialDialog.asStateFlow()
 
-    private val _selectedClip = MutableStateFlow<CompanionClipSummary?>(null)
-    val selectedClip: StateFlow<CompanionClipSummary?> = _selectedClip.asStateFlow()
+    private val _selectedClipId = MutableStateFlow<String?>(null)
+    val selectedClip: StateFlow<CompanionClipSummary?> =
+        combine(_selectedClipId, repository.snapshot) { id, snap ->
+            id?.let { clipId -> snap.recentClips.firstOrNull { it.id == clipId } }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _showAudioMixerSheet = MutableStateFlow(false)
     val showAudioMixerSheet: StateFlow<Boolean> = _showAudioMixerSheet.asStateFlow()
@@ -88,6 +101,9 @@ class CompanionViewModel(
 
     private val _showAppearanceSheet = MutableStateFlow(false)
     val showAppearanceSheet: StateFlow<Boolean> = _showAppearanceSheet.asStateFlow()
+
+    private val _showQrScanner = MutableStateFlow(false)
+    val showQrScanner: StateFlow<Boolean> = _showQrScanner.asStateFlow()
 
     private val _manualHost = MutableStateFlow(repository.getLastConnectedHost() ?: "")
     val manualHost: StateFlow<String> = _manualHost.asStateFlow()
@@ -128,8 +144,20 @@ class CompanionViewModel(
         _showAppearanceSheet.value = false
     }
 
+    fun openQrScanner() {
+        _showQrScanner.value = true
+    }
+
+    fun dismissQrScanner() {
+        _showQrScanner.value = false
+    }
+
     fun setMatchMacTheme(enabled: Boolean) {
         repository.setMatchMacTheme(enabled)
+    }
+
+    fun setSystemDark(isDark: Boolean) {
+        repository.setSystemDark(isDark)
     }
 
     fun selectDemoAtmosphere(id: String) {
@@ -146,6 +174,14 @@ class CompanionViewModel(
 
     fun dismissError() {
         repository.clearError()
+    }
+
+    fun dismissActionFeedback() {
+        repository.dismissActionFeedback()
+    }
+
+    fun postLocalFeedback(kind: String, title: String, message: String) {
+        repository.postLocalFeedback(kind, title, message)
     }
 
     /** Called when the app comes on screen: refreshes the Mac's state, or reconnects to it. */
@@ -170,15 +206,26 @@ class CompanionViewModel(
         repository.connect(trimmedHost, port)
     }
 
+    fun connectFromQr(payload: QrPairingPayload) {
+        _showQrScanner.value = false
+        payload.hosts.firstOrNull()?.let { _manualHost.value = it }
+        _manualPort.value = payload.port.toString()
+        repository.connectFromQr(payload)
+    }
+
     /** Tries every control against a pretend Mac; leaving goes through [disconnect]. */
     fun startDemo() {
         repository.startDemo()
     }
 
+    fun resolvedUsbPort(): Int =
+        _manualPort.value.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: CompanionWebSocketClient.DEFAULT_PORT
+
     fun connectAdbUsb() {
+        val port = resolvedUsbPort()
         _manualHost.value = "127.0.0.1"
-        _manualPort.value = "7375"
-        repository.connect("127.0.0.1", 7375)
+        _manualPort.value = port.toString()
+        repository.connect("127.0.0.1", port)
     }
 
     fun connectRememberedMac(item: PreviouslyConnectedItem) {
@@ -195,7 +242,7 @@ class CompanionViewModel(
     }
 
     fun disconnect() {
-        _selectedClip.value = null
+        _selectedClipId.value = null
         _showAudioMixerSheet.value = false
         _showCaptureSetupSheet.value = false
         _showAppearanceSheet.value = false
@@ -204,6 +251,10 @@ class CompanionViewModel(
 
     fun saveReplay() {
         repository.saveReplay()
+    }
+
+    fun saveReplayDuration(durationSeconds: Int) {
+        repository.saveReplayDuration(durationSeconds)
     }
 
     fun saveExtendedReplay() {
@@ -230,8 +281,24 @@ class CompanionViewModel(
         repository.toggleCamera()
     }
 
+    fun toggleCursor() {
+        repository.toggleCursor()
+    }
+
+    fun toggleAutoRecordGames() {
+        repository.toggleAutoRecordGames()
+    }
+
+    fun subscribeAudioLevels() {
+        repository.subscribeAudioLevels()
+    }
+
+    fun unsubscribeAudioLevels() {
+        repository.unsubscribeAudioLevels()
+    }
+
     fun selectClip(clip: CompanionClipSummary?) {
-        _selectedClip.value = clip
+        _selectedClipId.value = clip?.id
         if (clip != null) {
             repository.requestThumbnail(clip.id)
         }
@@ -243,7 +310,7 @@ class CompanionViewModel(
 
     fun deleteClip(clipId: String) {
         repository.deleteClip(clipId)
-        _selectedClip.value = null
+        _selectedClipId.value = null
     }
 
     fun trimClip(clipId: String) {
@@ -252,6 +319,31 @@ class CompanionViewModel(
 
     fun copyClip(clipId: String) {
         repository.copyClip(clipId)
+    }
+
+    fun toggleClipFavorite(clipId: String) {
+        repository.toggleClipFavorite(clipId)
+    }
+
+    fun updateClipMetadata(
+        clipId: String,
+        isFavorite: Boolean? = null,
+        tags: List<String>? = null,
+        note: String? = null
+    ) {
+        repository.updateClipMetadata(clipId, isFavorite, tags, note)
+    }
+
+    fun renameClip(clipId: String, newName: String) {
+        repository.renameClip(clipId, newName)
+    }
+
+    fun requestClipMedia(clipId: String) {
+        repository.requestClipMedia(clipId)
+    }
+
+    fun clearClipMediaState(clipId: String) {
+        repository.clearClipMediaState(clipId)
     }
 
     fun setMicrophoneVolume(volume: Double) {
@@ -278,8 +370,36 @@ class CompanionViewModel(
         repository.applyProfile(profileId)
     }
 
+    fun setCameraLayout(position: String? = null, size: String? = null) {
+        repository.setCameraLayout(position, size)
+    }
+
+    fun pushToMute(active: Boolean) {
+        repository.pushToMute(active)
+    }
+
     fun setKeepScreenAwake(enabled: Boolean) {
         repository.setKeepScreenAwake(enabled)
+    }
+
+    fun moveDeckTile(control: HomeControl, delta: Int) {
+        repository.moveDeckTile(control, delta)
+    }
+
+    fun setDeckTileVisible(control: HomeControl, visible: Boolean) {
+        repository.setDeckTileVisible(control, visible)
+    }
+
+    fun setDeckOledAutoDim(enabled: Boolean) {
+        repository.setDeckOledAutoDim(enabled)
+    }
+
+    fun setDeckVolumeButtonSave(enabled: Boolean) {
+        repository.setDeckVolumeButtonSave(enabled)
+    }
+
+    fun resetDeckConfig() {
+        repository.resetDeckConfig()
     }
 }
 

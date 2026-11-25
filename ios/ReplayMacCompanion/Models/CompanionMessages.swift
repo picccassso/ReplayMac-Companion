@@ -17,6 +17,14 @@ public struct CompanionClientMessage: Codable, Sendable, Equatable {
     public let volume: Double?
     public let displayId: String?
     public let profileId: String?
+    public let durationSeconds: Int?
+    public let isFavorite: Bool?
+    public let tags: [String]?
+    public let note: String?
+    public let newName: String?
+    public let position: String?
+    public let size: String?
+    public let active: Bool?
 
     public init(
         type: String,
@@ -31,7 +39,15 @@ public struct CompanionClientMessage: Codable, Sendable, Equatable {
         target: String? = nil,
         volume: Double? = nil,
         displayId: String? = nil,
-        profileId: String? = nil
+        profileId: String? = nil,
+        durationSeconds: Int? = nil,
+        isFavorite: Bool? = nil,
+        tags: [String]? = nil,
+        note: String? = nil,
+        newName: String? = nil,
+        position: String? = nil,
+        size: String? = nil,
+        active: Bool? = nil
     ) {
         self.type = type
         self.deviceId = deviceId
@@ -46,6 +62,14 @@ public struct CompanionClientMessage: Codable, Sendable, Equatable {
         self.volume = volume
         self.displayId = displayId
         self.profileId = profileId
+        self.durationSeconds = durationSeconds
+        self.isFavorite = isFavorite
+        self.tags = tags
+        self.note = note
+        self.newName = newName
+        self.position = position
+        self.size = size
+        self.active = active
     }
 
     public static func hello(deviceId: String, deviceName: String, clientVersion: String = CompanionProtocol.clientVersion) -> CompanionClientMessage {
@@ -109,12 +133,18 @@ public struct CompanionClientMessage: Codable, Sendable, Equatable {
         )
     }
 
-    public static func setVolume(target: String, volume: Double) -> CompanionClientMessage {
-        CompanionClientMessage(
+    public static func setVolume(target: String, volume: Double, maxGain: Double? = nil) -> CompanionClientMessage {
+        let upperBound: Double
+        if target == "microphone" {
+            upperBound = max(1.0, min(4.0, maxGain ?? 4.0))
+        } else {
+            upperBound = 1.0
+        }
+        return CompanionClientMessage(
             type: "set_volume",
             action: "set_volume",
             target: target,
-            volume: min(max(volume, 0.0), 1.0)
+            volume: min(max(volume, 0.0), upperBound)
         )
     }
 
@@ -149,6 +179,80 @@ public struct CompanionClientMessage: Codable, Sendable, Equatable {
         )
     }
 
+    public static func saveReplayDuration(_ durationSeconds: Int) -> CompanionClientMessage {
+        CompanionClientMessage(
+            type: "save_replay_duration",
+            action: "save_replay_duration",
+            durationSeconds: max(1, durationSeconds)
+        )
+    }
+
+    public static func subscribeAudioLevels() -> CompanionClientMessage {
+        CompanionClientMessage(type: "subscribe_audio_levels")
+    }
+
+    public static func unsubscribeAudioLevels() -> CompanionClientMessage {
+        CompanionClientMessage(type: "unsubscribe_audio_levels")
+    }
+
+    public static func toggleClipFavorite(_ clipId: String) -> CompanionClientMessage {
+        CompanionClientMessage(
+            type: "toggle_clip_favorite",
+            action: "toggle_clip_favorite",
+            clipId: clipId
+        )
+    }
+
+    public static func updateClipMetadata(
+        clipId: String,
+        isFavorite: Bool? = nil,
+        tags: [String]? = nil,
+        note: String? = nil
+    ) -> CompanionClientMessage {
+        CompanionClientMessage(
+            type: "update_clip_metadata",
+            action: "update_clip_metadata",
+            clipId: clipId,
+            isFavorite: isFavorite,
+            tags: tags,
+            note: note
+        )
+    }
+
+    public static func renameClip(clipId: String, newName: String) -> CompanionClientMessage {
+        CompanionClientMessage(
+            type: "rename_clip",
+            action: "rename_clip",
+            clipId: clipId,
+            newName: newName
+        )
+    }
+
+    public static func setCameraLayout(position: String? = nil, size: String? = nil) -> CompanionClientMessage {
+        CompanionClientMessage(
+            type: "set_camera_layout",
+            action: "set_camera_layout",
+            position: position,
+            size: size
+        )
+    }
+
+    public static func pushToMute(active: Bool) -> CompanionClientMessage {
+        CompanionClientMessage(
+            type: "push_to_mute",
+            action: "push_to_mute",
+            active: active
+        )
+    }
+
+    public static func requestClipMedia(_ clipId: String) -> CompanionClientMessage {
+        CompanionClientMessage(
+            type: "request_clip_media",
+            action: "request_clip_media",
+            clipId: clipId
+        )
+    }
+
     public static func ping() -> CompanionClientMessage {
         CompanionClientMessage(type: "ping")
     }
@@ -175,6 +279,8 @@ public enum CompanionActions {
     public static let toggleMicrophone = "toggleMicrophone"
     public static let toggleSystemAudio = "toggleSystemAudio"
     public static let toggleCamera = "toggleCamera"
+    public static let toggleCursor = "toggleCursor"
+    public static let toggleAutoRecordGames = "toggleAutoRecordGames"
 }
 
 // MARK: - Server Response Models
@@ -258,6 +364,9 @@ public struct CompanionClipSummary: Codable, Sendable, Identifiable, Equatable {
     public let duration: Double?
     public let fileSize: Int64?
     public let hasThumbnail: Bool
+    public let isFavorite: Bool
+    public let tags: [String]
+    public let note: String
 
     public init(
         id: String,
@@ -266,7 +375,10 @@ public struct CompanionClipSummary: Codable, Sendable, Identifiable, Equatable {
         savedAt: Double = 0.0,
         duration: Double? = nil,
         fileSize: Int64? = nil,
-        hasThumbnail: Bool = false
+        hasThumbnail: Bool = false,
+        isFavorite: Bool = false,
+        tags: [String] = [],
+        note: String = ""
     ) {
         self.id = id
         self.filename = filename
@@ -275,10 +387,14 @@ public struct CompanionClipSummary: Codable, Sendable, Identifiable, Equatable {
         self.duration = duration
         self.fileSize = fileSize
         self.hasThumbnail = hasThumbnail
+        self.isFavorite = isFavorite
+        self.tags = tags
+        self.note = note
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, filename, kind, savedAt, duration, fileSize, hasThumbnail
+        case isFavorite, tags, note
     }
 
     public init(from decoder: Decoder) throws {
@@ -290,6 +406,9 @@ public struct CompanionClipSummary: Codable, Sendable, Identifiable, Equatable {
         self.duration = try container.decodeIfPresent(Double.self, forKey: .duration)
         self.fileSize = try container.decodeIfPresent(Int64.self, forKey: .fileSize)
         self.hasThumbnail = try container.decodeIfPresent(Bool.self, forKey: .hasThumbnail) ?? false
+        self.isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        self.tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
+        self.note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 }
 
@@ -413,6 +532,8 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
     public let isSystemAudioEnabled: Bool
     public let isSystemAudioMuted: Bool
     public let microphoneVolume: Double
+    public let microphoneGain: Double
+    public let microphoneGainMax: Double
     public let systemAudioVolume: Double
     public let perAppAudioEnabled: Bool
     /// Whether the Mac is adding the camera to recordings. Absent from Macs
@@ -422,6 +543,18 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
     /// The Mac ignores the camera toggle otherwise, so the camera control is
     /// only shown when this is true. Absent from older Macs; decodes as false.
     public let isCameraOverlayAvailable: Bool
+    public let isExtendedReplayAvailable: Bool
+    public let isSessionRecordingAvailable: Bool
+    public let isAudioMixingAvailable: Bool
+    public let isQuickSavePresetsAvailable: Bool
+    public let isCaptureProfilesAvailable: Bool
+    public let isAutoRecordGamesAvailable: Bool
+    public let autoRecordGamesEnabled: Bool
+    public let activeGameName: String?
+    public let showCursorInRecordings: Bool
+    public let cameraOverlayPosition: String?
+    public let cameraOverlaySize: String?
+    public let warnings: [String]
     public let audioApps: [CompanionAudioApp]
     public let displays: [CompanionDisplayInfo]
     public let profiles: [CompanionProfileSummary]
@@ -450,10 +583,24 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         isSystemAudioEnabled: Bool = true,
         isSystemAudioMuted: Bool = false,
         microphoneVolume: Double = 1.0,
+        microphoneGain: Double? = nil,
+        microphoneGainMax: Double = 1.0,
         systemAudioVolume: Double = 1.0,
         perAppAudioEnabled: Bool = false,
         isCameraOverlayEnabled: Bool = false,
         isCameraOverlayAvailable: Bool = false,
+        isExtendedReplayAvailable: Bool = true,
+        isSessionRecordingAvailable: Bool = true,
+        isAudioMixingAvailable: Bool = true,
+        isQuickSavePresetsAvailable: Bool = true,
+        isCaptureProfilesAvailable: Bool = true,
+        isAutoRecordGamesAvailable: Bool = false,
+        autoRecordGamesEnabled: Bool = false,
+        activeGameName: String? = nil,
+        showCursorInRecordings: Bool = true,
+        cameraOverlayPosition: String? = nil,
+        cameraOverlaySize: String? = nil,
+        warnings: [String] = [],
         audioApps: [CompanionAudioApp] = [],
         displays: [CompanionDisplayInfo] = [],
         profiles: [CompanionProfileSummary] = [],
@@ -480,10 +627,24 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         self.isSystemAudioEnabled = isSystemAudioEnabled
         self.isSystemAudioMuted = isSystemAudioMuted
         self.microphoneVolume = microphoneVolume
+        self.microphoneGain = microphoneGain ?? microphoneVolume
+        self.microphoneGainMax = max(1.0, microphoneGainMax)
         self.systemAudioVolume = systemAudioVolume
         self.perAppAudioEnabled = perAppAudioEnabled
         self.isCameraOverlayEnabled = isCameraOverlayEnabled
         self.isCameraOverlayAvailable = isCameraOverlayAvailable
+        self.isExtendedReplayAvailable = isExtendedReplayAvailable
+        self.isSessionRecordingAvailable = isSessionRecordingAvailable
+        self.isAudioMixingAvailable = isAudioMixingAvailable
+        self.isQuickSavePresetsAvailable = isQuickSavePresetsAvailable
+        self.isCaptureProfilesAvailable = isCaptureProfilesAvailable
+        self.isAutoRecordGamesAvailable = isAutoRecordGamesAvailable
+        self.autoRecordGamesEnabled = autoRecordGamesEnabled
+        self.activeGameName = activeGameName
+        self.showCursorInRecordings = showCursorInRecordings
+        self.cameraOverlayPosition = cameraOverlayPosition
+        self.cameraOverlaySize = cameraOverlaySize
+        self.warnings = warnings
         self.audioApps = audioApps
         self.displays = displays
         self.profiles = profiles
@@ -530,7 +691,59 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
     }
 
     public var hasCaptureSetupOptions: Bool {
-        !displays.isEmpty || !profiles.isEmpty
+        !displays.isEmpty ||
+        (isCaptureProfilesAvailable && !profiles.isEmpty) ||
+        isAutoRecordGamesAvailable ||
+        isCameraOverlayAvailable
+    }
+
+    /// Returns a copy of this snapshot with live telemetry fields updated while preserving all other fields.
+    public func applying(_ tick: CompanionTelemetryTick) -> CompanionStateSnapshot {
+        CompanionStateSnapshot(
+            type: type,
+            isRecording: isRecording,
+            isSessionRecording: isSessionRecording,
+            saveStatus: saveStatus,
+            recordingElapsedSeconds: tick.recordingElapsedSeconds,
+            extendedBufferElapsedSeconds: tick.extendedBufferElapsedSeconds,
+            sessionElapsedSeconds: tick.sessionElapsedSeconds,
+            bufferedSeconds: tick.bufferedSeconds,
+            bufferDurationSeconds: bufferDurationSeconds,
+            bufferMemoryBytes: tick.bufferMemoryBytes,
+            bufferMemoryFormatted: tick.bufferMemoryFormatted,
+            longBufferEnabled: longBufferEnabled,
+            longBufferDurationSeconds: longBufferDurationSeconds,
+            capturedDisplayName: capturedDisplayName,
+            isUsingFallbackDisplay: isUsingFallbackDisplay,
+            isMicrophoneEnabled: isMicrophoneEnabled,
+            isMicrophoneMuted: isMicrophoneMuted,
+            isSystemAudioEnabled: isSystemAudioEnabled,
+            isSystemAudioMuted: isSystemAudioMuted,
+            microphoneVolume: microphoneVolume,
+            microphoneGain: microphoneGain,
+            microphoneGainMax: microphoneGainMax,
+            systemAudioVolume: systemAudioVolume,
+            perAppAudioEnabled: perAppAudioEnabled,
+            isCameraOverlayEnabled: isCameraOverlayEnabled,
+            isCameraOverlayAvailable: isCameraOverlayAvailable,
+            isExtendedReplayAvailable: isExtendedReplayAvailable,
+            isSessionRecordingAvailable: isSessionRecordingAvailable,
+            isAudioMixingAvailable: isAudioMixingAvailable,
+            isQuickSavePresetsAvailable: isQuickSavePresetsAvailable,
+            isCaptureProfilesAvailable: isCaptureProfilesAvailable,
+            isAutoRecordGamesAvailable: isAutoRecordGamesAvailable,
+            autoRecordGamesEnabled: autoRecordGamesEnabled,
+            activeGameName: activeGameName,
+            showCursorInRecordings: showCursorInRecordings,
+            cameraOverlayPosition: cameraOverlayPosition,
+            cameraOverlaySize: cameraOverlaySize,
+            warnings: warnings,
+            audioApps: audioApps,
+            displays: displays,
+            profiles: profiles,
+            recentClips: recentClips,
+            theme: theme
+        )
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -539,8 +752,12 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         case bufferedSeconds, bufferDurationSeconds, bufferMemoryBytes, bufferMemoryFormatted
         case longBufferEnabled, longBufferDurationSeconds, capturedDisplayName, isUsingFallbackDisplay
         case isMicrophoneEnabled, isMicrophoneMuted, isSystemAudioEnabled, isSystemAudioMuted
-        case microphoneVolume, systemAudioVolume, perAppAudioEnabled
+        case microphoneVolume, microphoneGain, microphoneGainMax, systemAudioVolume, perAppAudioEnabled
         case isCameraOverlayEnabled, isCameraOverlayAvailable
+        case isExtendedReplayAvailable, isSessionRecordingAvailable, isAudioMixingAvailable
+        case isQuickSavePresetsAvailable, isCaptureProfilesAvailable
+        case isAutoRecordGamesAvailable, autoRecordGamesEnabled, activeGameName
+        case showCursorInRecordings, cameraOverlayPosition, cameraOverlaySize, warnings
         case audioApps, displays, profiles, recentClips, theme
     }
 
@@ -565,11 +782,26 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         self.isMicrophoneMuted = try container.decodeIfPresent(Bool.self, forKey: .isMicrophoneMuted) ?? false
         self.isSystemAudioEnabled = try container.decodeIfPresent(Bool.self, forKey: .isSystemAudioEnabled) ?? true
         self.isSystemAudioMuted = try container.decodeIfPresent(Bool.self, forKey: .isSystemAudioMuted) ?? false
-        self.microphoneVolume = try container.decodeIfPresent(Double.self, forKey: .microphoneVolume) ?? 1.0
+        let decodedMicVolume = try container.decodeIfPresent(Double.self, forKey: .microphoneVolume) ?? 1.0
+        self.microphoneVolume = decodedMicVolume
+        self.microphoneGain = try container.decodeIfPresent(Double.self, forKey: .microphoneGain) ?? decodedMicVolume
+        self.microphoneGainMax = max(1.0, try container.decodeIfPresent(Double.self, forKey: .microphoneGainMax) ?? 1.0)
         self.systemAudioVolume = try container.decodeIfPresent(Double.self, forKey: .systemAudioVolume) ?? 1.0
         self.perAppAudioEnabled = try container.decodeIfPresent(Bool.self, forKey: .perAppAudioEnabled) ?? false
         self.isCameraOverlayEnabled = try container.decodeIfPresent(Bool.self, forKey: .isCameraOverlayEnabled) ?? false
         self.isCameraOverlayAvailable = try container.decodeIfPresent(Bool.self, forKey: .isCameraOverlayAvailable) ?? false
+        self.isExtendedReplayAvailable = try container.decodeIfPresent(Bool.self, forKey: .isExtendedReplayAvailable) ?? true
+        self.isSessionRecordingAvailable = try container.decodeIfPresent(Bool.self, forKey: .isSessionRecordingAvailable) ?? true
+        self.isAudioMixingAvailable = try container.decodeIfPresent(Bool.self, forKey: .isAudioMixingAvailable) ?? true
+        self.isQuickSavePresetsAvailable = try container.decodeIfPresent(Bool.self, forKey: .isQuickSavePresetsAvailable) ?? true
+        self.isCaptureProfilesAvailable = try container.decodeIfPresent(Bool.self, forKey: .isCaptureProfilesAvailable) ?? true
+        self.isAutoRecordGamesAvailable = try container.decodeIfPresent(Bool.self, forKey: .isAutoRecordGamesAvailable) ?? false
+        self.autoRecordGamesEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoRecordGamesEnabled) ?? false
+        self.activeGameName = try container.decodeIfPresent(String.self, forKey: .activeGameName)
+        self.showCursorInRecordings = try container.decodeIfPresent(Bool.self, forKey: .showCursorInRecordings) ?? true
+        self.cameraOverlayPosition = try container.decodeIfPresent(String.self, forKey: .cameraOverlayPosition)
+        self.cameraOverlaySize = try container.decodeIfPresent(String.self, forKey: .cameraOverlaySize)
+        self.warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
         self.audioApps = try container.decodeIfPresent([CompanionAudioApp].self, forKey: .audioApps) ?? []
         self.displays = try container.decodeIfPresent([CompanionDisplayInfo].self, forKey: .displays) ?? []
         self.profiles = try container.decodeIfPresent([CompanionProfileSummary].self, forKey: .profiles) ?? []
@@ -663,5 +895,150 @@ public struct CompanionErrorMessage: Codable, Sendable, Equatable {
     public var endsConnection: Bool {
         guard let code = code else { return false }
         return code != "not_authorized"
+    }
+}
+
+public struct CompanionAudioLevelsMessage: Codable, Sendable, Equatable {
+    public let type: String
+    public let microphone: Double
+    public let systemAudio: Double
+
+    public init(type: String = "audio_levels", microphone: Double = 0.0, systemAudio: Double = 0.0) {
+        self.type = type
+        self.microphone = microphone
+        self.systemAudio = systemAudio
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type, microphone, systemAudio
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.type = try container.decodeIfPresent(String.self, forKey: .type) ?? "audio_levels"
+        self.microphone = try container.decodeIfPresent(Double.self, forKey: .microphone) ?? 0.0
+        self.systemAudio = try container.decodeIfPresent(Double.self, forKey: .systemAudio) ?? 0.0
+    }
+}
+
+public struct CompanionActionFeedbackMessage: Codable, Sendable, Equatable, Identifiable {
+    public enum Kind: String, Sendable, Equatable {
+        case error
+        case info
+        case success
+    }
+
+    public let id: UUID
+    public let type: String
+    public let kind: String
+    public let title: String
+    public let message: String
+
+    public var parsedKind: Kind {
+        Kind(rawValue: kind.lowercased()) ?? .info
+    }
+
+    public init(
+        id: UUID = UUID(),
+        type: String = "action_feedback",
+        kind: String = "info",
+        title: String,
+        message: String
+    ) {
+        self.id = id
+        self.type = type
+        self.kind = kind
+        self.title = title
+        self.message = message
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type, kind, title, message
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = UUID()
+        self.type = try container.decodeIfPresent(String.self, forKey: .type) ?? "action_feedback"
+        self.kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? "info"
+        self.title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        self.message = try container.decodeIfPresent(String.self, forKey: .message) ?? ""
+    }
+
+    public static func == (lhs: CompanionActionFeedbackMessage, rhs: CompanionActionFeedbackMessage) -> Bool {
+        lhs.type == rhs.type && lhs.kind == rhs.kind && lhs.title == rhs.title && lhs.message == rhs.message
+    }
+}
+
+public struct CompanionClipMediaResponse: Codable, Sendable, Equatable {
+    public let type: String
+    public let clipId: String
+    public let httpPort: Int?
+    public let token: String?
+    public let filename: String?
+    public let fileSize: Int64?
+    public let mimeType: String?
+    public let error: String?
+
+    public init(
+        type: String = "clip_media_response",
+        clipId: String,
+        httpPort: Int? = nil,
+        token: String? = nil,
+        filename: String? = nil,
+        fileSize: Int64? = nil,
+        mimeType: String? = nil,
+        error: String? = nil
+    ) {
+        self.type = type
+        self.clipId = clipId
+        self.httpPort = httpPort
+        self.token = token
+        self.filename = filename
+        self.fileSize = fileSize
+        self.mimeType = mimeType
+        self.error = error
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type, clipId, httpPort, token, filename, fileSize, mimeType, error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.type = try container.decodeIfPresent(String.self, forKey: .type) ?? "clip_media_response"
+        self.clipId = try container.decode(String.self, forKey: .clipId)
+        self.httpPort = try container.decodeIfPresent(Int.self, forKey: .httpPort)
+        self.token = try container.decodeIfPresent(String.self, forKey: .token)
+        self.filename = try container.decodeIfPresent(String.self, forKey: .filename)
+        self.fileSize = try container.decodeIfPresent(Int64.self, forKey: .fileSize)
+        self.mimeType = try container.decodeIfPresent(String.self, forKey: .mimeType)
+        self.error = try container.decodeIfPresent(String.self, forKey: .error)
+    }
+
+    /// Builds `http://<connectedHost>:<httpPort>/clips/<clipId>?token=<token>`, wrapping IPv6 hosts in brackets.
+    public func mediaURL(connectedHost: String) -> URL? {
+        guard error == nil,
+              let port = httpPort, (1...65535).contains(port),
+              let token = token, !token.isEmpty else {
+            return nil
+        }
+
+        let cleanHost = connectedHost.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: "%").first ?? connectedHost
+        guard !cleanHost.isEmpty else { return nil }
+
+        let formattedHost: String
+        if cleanHost.contains(":") && !cleanHost.hasPrefix("[") {
+            formattedHost = "[\(cleanHost)]"
+        } else {
+            formattedHost = cleanHost
+        }
+
+        var components = URLComponents()
+        components.path = "/clips/\(clipId)"
+        components.queryItems = [URLQueryItem(name: "token", value: token)]
+        guard let suffix = components.string else { return nil }
+        return URL(string: "http://\(formattedHost):\(port)\(suffix)")
     }
 }

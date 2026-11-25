@@ -6,8 +6,8 @@ import com.replaymac.companion.ui.components.formatDurationSeconds
 import kotlin.math.roundToInt
 
 /**
- * The actions on the Home grid, in the desktop Home page's order. Camera only
- * appears when the Mac has Camera Overlay switched on in Customise Features.
+ * The actions on the Home grid, in the desktop Home page's order.
+ * Visibility respects ReplayMac's Customise Features flags.
  */
 enum class HomeControl { SaveReplay, SaveExtendedReplay, ReplayBuffer, Session, Microphone, SystemAudio, Camera }
 
@@ -24,7 +24,7 @@ data class ControlTileSpec(
 
 /**
  * Wording and state for the Home screen, kept in one place (like the desktop's
- * ReplayControlLabels) so the portrait and landscape layouts always agree.
+ * ReplayControlLabels) so the portrait, landscape, and Deck Mode layouts always agree.
  */
 object HomeControlLabels {
 
@@ -56,14 +56,22 @@ object HomeControlLabels {
         return listOfNotNull(formatDurationSeconds(elapsed), display).joinToString(" · ")
     }
 
-    fun volumePercentageLabel(volume: Double): String =
-        "${(volume.coerceIn(0.0, 1.0) * 100.0).roundToInt()}%"
+    fun autoRecordStatusLabel(snapshot: CompanionStateSnapshot): String? {
+        if (!snapshot.autoRecordGamesEnabled) return null
+        val game = snapshot.activeGameName?.trim()?.takeIf { it.isNotEmpty() }
+        return if (game != null) "Auto-recording · $game" else "Waiting for a game…"
+    }
+
+    fun volumePercentageLabel(volume: Double, maxVolume: Double = 1.0): String {
+        val upper = maxOf(1.0, maxVolume)
+        return "${(volume.coerceIn(0.0, upper) * 100.0).roundToInt()}%"
+    }
 
     fun setupPillLabel(snapshot: CompanionStateSnapshot): String? {
         if (!snapshot.hasCaptureSetupOptions) return null
         val parts = listOfNotNull(
             snapshot.activeDisplayName?.takeIf { it.isNotBlank() },
-            snapshot.activeProfileName?.takeIf { it.isNotBlank() }
+            if (snapshot.isCaptureProfilesAvailable) snapshot.activeProfileName?.takeIf { it.isNotBlank() } else null
         )
         return if (parts.isNotEmpty()) parts.joinToString(" · ") else "Display & Profiles"
     }
@@ -76,15 +84,18 @@ object HomeControlLabels {
     fun extendedReplayCompactTitle(seconds: Int): String =
         if (seconds >= 60 && seconds % 60 == 0) "Save ${seconds / 60}m" else "Save ${seconds}s"
 
-    fun tiles(snapshot: CompanionStateSnapshot): List<ControlTileSpec> = listOfNotNull(
-        saveReplay(snapshot),
-        saveExtendedReplay(snapshot),
-        replayBuffer(snapshot),
-        session(snapshot),
-        microphone(snapshot),
-        systemAudio(snapshot),
-        if (snapshot.isCameraOverlayAvailable) camera(snapshot) else null
-    )
+    fun tiles(snapshot: CompanionStateSnapshot): List<ControlTileSpec> =
+        HomeControl.entries.mapNotNull { tileFor(it, snapshot) }
+
+    fun tileFor(control: HomeControl, snapshot: CompanionStateSnapshot): ControlTileSpec? = when (control) {
+        HomeControl.SaveReplay -> saveReplay(snapshot)
+        HomeControl.SaveExtendedReplay -> if (snapshot.isExtendedReplayAvailable) saveExtendedReplay(snapshot) else null
+        HomeControl.ReplayBuffer -> replayBuffer(snapshot)
+        HomeControl.Session -> if (snapshot.isSessionRecordingAvailable) session(snapshot) else null
+        HomeControl.Microphone -> microphone(snapshot)
+        HomeControl.SystemAudio -> systemAudio(snapshot)
+        HomeControl.Camera -> if (snapshot.isCameraOverlayAvailable) camera(snapshot) else null
+    }
 
     private fun saveReplay(snapshot: CompanionStateSnapshot) = ControlTileSpec(
         control = HomeControl.SaveReplay,
@@ -147,6 +158,7 @@ object HomeControlLabels {
         subtitle = when {
             !snapshot.isMicrophoneEnabled -> "Off"
             snapshot.isMicrophoneMuted -> "Muted"
+            snapshot.microphoneGain > 1.01 -> "On · ${(snapshot.microphoneGain * 100.0).roundToInt()}%"
             else -> "On"
         },
         tone = when {
@@ -155,7 +167,7 @@ object HomeControlLabels {
             else -> TileTone.Normal
         },
         isEnabled = true,
-        hasSecondaryAction = true
+        hasSecondaryAction = snapshot.isAudioMixingAvailable
     )
 
     private fun systemAudio(snapshot: CompanionStateSnapshot) = ControlTileSpec(
@@ -174,7 +186,7 @@ object HomeControlLabels {
             else -> TileTone.Normal
         },
         isEnabled = true,
-        hasSecondaryAction = true
+        hasSecondaryAction = snapshot.isAudioMixingAvailable
     )
 
     /** Mirrors the desktop's Show/Hide Camera Overlay control. */

@@ -1,6 +1,7 @@
 package com.replaymac.companion.data.demo
 
 import com.replaymac.companion.data.model.CompanionActions
+import com.replaymac.companion.data.model.CompanionClipMediaResponse
 import com.replaymac.companion.data.model.CompanionServerEvent
 import com.replaymac.companion.data.model.ConnectionState
 import com.replaymac.companion.data.network.CompanionLink
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.ZoneId
+import kotlin.math.sin
 
 /**
  * Plays a Mac running ReplayMac, so the app can be tried without one. It
@@ -45,6 +47,7 @@ class DemoCompanionSession(
         const val SAVE_DURATION_MILLIS = 1_200L
         /** How long "saved" or "failed" stays up before going back to idle. */
         const val SAVE_RESULT_MILLIS = 2_000L
+        const val AUDIO_METER_INTERVAL_MILLIS = 120L
     }
 
     /** Guards [state] and the jobs: commands come from the UI while ticks and saves run on [scope]. */
@@ -52,6 +55,7 @@ class DemoCompanionSession(
     private var state: DemoCompanionState? = null
     private var tickJob: Job? = null
     private var saveJob: Job? = null
+    private var audioMetersJob: Job? = null
 
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -102,7 +106,45 @@ class DemoCompanionSession(
         CompanionActions.TOGGLE_MICROPHONE -> mutate { it.toggleMicrophone() }
         CompanionActions.TOGGLE_SYSTEM_AUDIO -> mutate { it.toggleSystemAudio() }
         CompanionActions.TOGGLE_CAMERA -> mutate { it.toggleCamera() }
+        CompanionActions.TOGGLE_CURSOR -> mutate { it.toggleCursor() }
+        CompanionActions.TOGGLE_AUTO_RECORD_GAMES -> mutate { it.toggleAutoRecordGames() }
         else -> false
+    }
+
+    override fun saveReplayDuration(durationSeconds: Int): Boolean =
+        save { it.saveReplayDuration(durationSeconds) }
+
+    override fun subscribeAudioLevels(): Boolean = synchronized(lock) {
+        if (state == null) return false
+        audioMetersJob?.cancel()
+        audioMetersJob = scope.launch {
+            var phase = 0.0
+            while (isActive) {
+                val snapshot = synchronized(lock) { state } ?: break
+                val micLevel = if (snapshot.isMicrophoneMuted) {
+                    0.0
+                } else {
+                    val wave = 0.35 + 0.25 * sin(phase) + 0.15 * sin(phase * 2.3)
+                    (wave * snapshot.microphoneVolume.coerceIn(0.0, 2.0)).coerceIn(0.0, 1.0)
+                }
+                val sysLevel = if (snapshot.isSystemAudioMuted) {
+                    0.0
+                } else {
+                    val wave = 0.45 + 0.3 * sin(phase * 0.7 + 1.1) + 0.12 * sin(phase * 3.1)
+                    (wave * snapshot.systemAudioVolume).coerceIn(0.0, 1.0)
+                }
+                _events.tryEmit(CompanionServerEvent.AudioLevels(micLevel, sysLevel))
+                phase += 0.45
+                delay(AUDIO_METER_INTERVAL_MILLIS)
+            }
+        }
+        true
+    }
+
+    override fun unsubscribeAudioLevels(): Boolean = synchronized(lock) {
+        audioMetersJob?.cancel()
+        audioMetersJob = null
+        true
     }
 
     /** Answers like the Mac does, with a thumbnail_response; an unknown clip gets no image. */
@@ -120,11 +162,37 @@ class DemoCompanionSession(
     override fun deleteClip(clipId: String) = mutate { it.deleteClip(clipId) }
     override fun trimClip(clipId: String) = mutate { it.trimClip(clipId, clock()) }
     override fun copyClip(clipId: String) = mutate { it.copyClip(clipId) }
+    override fun toggleClipFavorite(clipId: String) = mutate { it.toggleClipFavorite(clipId) }
+    override fun updateClipMetadata(
+        clipId: String,
+        isFavorite: Boolean?,
+        tags: List<String>?,
+        note: String?
+    ) = mutate { it.updateClipMetadata(clipId, isFavorite, tags, note) }
+
+    override fun renameClip(clipId: String, newName: String) = mutate { it.renameClip(clipId, newName) }
+
+    override fun requestClipMedia(clipId: String): Boolean {
+        val exists = synchronized(lock) { state?.clip(clipId) != null }
+        if (!exists) return false
+        _events.tryEmit(
+            CompanionServerEvent.ClipMedia(
+                CompanionClipMediaResponse(
+                    clipId = clipId,
+                    error = "Video streaming requires a live Mac connection."
+                )
+            )
+        )
+        return true
+    }
+
     override fun setVolume(target: String, volume: Double) = mutate { it.setVolume(target, volume) }
     override fun toggleAppMute(bundleId: String) = mutate { it.toggleAppMute(bundleId) }
     override fun unmuteAllApps() = mutate { it.unmuteAllApps() }
     override fun selectDisplay(displayId: String) = mutate { it.selectDisplay(displayId) }
     override fun applyProfile(profileId: String) = mutate { it.applyProfile(profileId) }
+    override fun setCameraLayout(position: String?, size: String?) = mutate { it.setCameraLayout(position, size) }
+    override fun pushToMute(active: Boolean) = mutate { it.pushToMute(active) }
 
     /** Demo only: re-themes the pretend Mac, which then sends its new look like a real one would. */
     fun selectAtmosphere(id: String) = mutate { it.selectAtmosphere(id) }
@@ -177,5 +245,7 @@ class DemoCompanionSession(
         tickJob = null
         saveJob?.cancel()
         saveJob = null
+        audioMetersJob?.cancel()
+        audioMetersJob = null
     }
 }

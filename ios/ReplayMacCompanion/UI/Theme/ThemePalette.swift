@@ -74,6 +74,20 @@ public enum ThemeSurfaceStyle: String, Sendable {
     }
 }
 
+public enum ThemeColorSchemeMode: String, Sendable, Equatable {
+    case light
+    case dark
+    case system
+
+    public init(wireValue: String) {
+        switch wireValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "light": self = .light
+        case "system": self = .system
+        default: self = .dark
+        }
+    }
+}
+
 /// The colours the interface draws with: the Mac's theme when matching it,
 /// otherwise the companion's own look. Text and status colours stay in `AppColors`.
 public struct ThemePalette: Equatable, Sendable {
@@ -86,6 +100,30 @@ public struct ThemePalette: Equatable, Sendable {
     /// Whether accent fills draw the Mac's two-colour gradient.
     public var useGradient: Bool
     public var surfaceStyle: ThemeSurfaceStyle
+    public var isLight: Bool
+    public var colorSchemeMode: ThemeColorSchemeMode
+
+    public init(
+        canvas: ThemeRGB,
+        card: ThemeRGB,
+        accent: ThemeRGB,
+        accentSecondary: ThemeRGB,
+        onAccent: ThemeRGB,
+        useGradient: Bool,
+        surfaceStyle: ThemeSurfaceStyle,
+        isLight: Bool = false,
+        colorSchemeMode: ThemeColorSchemeMode = .dark
+    ) {
+        self.canvas = canvas
+        self.card = card
+        self.accent = accent
+        self.accentSecondary = accentSecondary
+        self.onAccent = onAccent
+        self.useGradient = useGradient
+        self.surfaceStyle = surfaceStyle
+        self.isLight = isLight
+        self.colorSchemeMode = colorSchemeMode
+    }
 
     public static let `default` = ThemePalette(
         canvas: ThemeRGB(hex: "#111113")!,
@@ -94,7 +132,21 @@ public struct ThemePalette: Equatable, Sendable {
         accentSecondary: ThemeRGB(hex: "#0A84FF")!,
         onAccent: .white,
         useGradient: false,
-        surfaceStyle: .glass
+        surfaceStyle: .glass,
+        isLight: false,
+        colorSchemeMode: .dark
+    )
+
+    public static let defaultLight = ThemePalette(
+        canvas: ThemeRGB(hex: "#F2F2F7")!,
+        card: ThemeRGB(hex: "#FFFFFF")!,
+        accent: ThemeRGB(hex: "#0A84FF")!,
+        accentSecondary: ThemeRGB(hex: "#0071E3")!,
+        onAccent: .white,
+        useGradient: false,
+        surfaceStyle: .glass,
+        isLight: true,
+        colorSchemeMode: .light
     )
 
     // MARK: - Drawing helpers
@@ -103,6 +155,14 @@ public struct ThemePalette: Equatable, Sendable {
     public var canvasColor: Color { canvas.color }
     public var cardColor: Color { card.color }
     public var onAccentColor: Color { onAccent.color }
+
+    public var preferredColorScheme: ColorScheme? {
+        switch colorSchemeMode {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return nil
+        }
+    }
 
     /// Fill for accent-coloured controls: the gradient when the Mac draws one.
     public var accentFill: LinearGradient {
@@ -114,7 +174,7 @@ public struct ThemePalette: Equatable, Sendable {
     }
 
     /// Sheets and dialogs float over busy content, so they are near-opaque.
-    public var elevatedSurface: Color { card.color.opacity(0.95) }
+    public var elevatedSurface: Color { card.color.opacity(isLight ? 0.98 : 0.95) }
 }
 
 /// Turns what the Mac sent into the palette the phone draws with.
@@ -122,17 +182,44 @@ public enum ThemeResolver {
     /// White labels need at least the WCAG contrast for large text and controls.
     static let minimumWhiteContrast = 3.0
 
-    public static func resolve(theme: CompanionTheme?, matchMac: Bool) -> ThemePalette {
-        let base = ThemePalette.default
-        guard matchMac, let theme = theme, let dark = theme.dark else {
-            return base
+    public static func resolve(
+        theme: CompanionTheme?,
+        matchMac: Bool,
+        systemColorScheme: ColorScheme = .dark
+    ) -> ThemePalette {
+        guard matchMac, let theme = theme else {
+            return .default
+        }
+
+        let mode = ThemeColorSchemeMode(wireValue: theme.colorScheme)
+        let useLight: Bool
+        switch mode {
+        case .light: useLight = true
+        case .dark: useLight = false
+        case .system: useLight = (systemColorScheme == .light)
+        }
+
+        let base = useLight ? ThemePalette.defaultLight : ThemePalette.default
+        let source = useLight ? (theme.light ?? theme.dark) : (theme.dark ?? theme.light)
+        guard let source else {
+            return ThemePalette(
+                canvas: base.canvas,
+                card: base.card,
+                accent: base.accent,
+                accentSecondary: base.accentSecondary,
+                onAccent: base.onAccent,
+                useGradient: base.useGradient,
+                surfaceStyle: base.surfaceStyle,
+                isLight: useLight,
+                colorSchemeMode: mode
+            )
         }
 
         let isNative = theme.atmosphere == CompanionTheme.nativeAtmosphere
-        let canvas = isNative ? base.canvas : (ThemeRGB(hex: dark.canvas) ?? base.canvas)
-        let card = isNative ? base.card : (ThemeRGB(hex: dark.card) ?? base.card)
-        let accent = ThemeRGB(hex: dark.accent) ?? base.accent
-        let accentSecondary = ThemeRGB(hex: dark.accentSecondary) ?? accent
+        let canvas = isNative ? base.canvas : (ThemeRGB(hex: source.canvas) ?? base.canvas)
+        let card = isNative ? base.card : (ThemeRGB(hex: source.card) ?? base.card)
+        let accent = ThemeRGB(hex: source.accent) ?? base.accent
+        let accentSecondary = ThemeRGB(hex: source.accentSecondary) ?? accent
         let useGradient = theme.dualTone && accent != accentSecondary
 
         return ThemePalette(
@@ -142,7 +229,9 @@ public enum ThemeResolver {
             accentSecondary: accentSecondary,
             onAccent: labelColor(on: useGradient ? [accent, accentSecondary] : [accent]),
             useGradient: useGradient,
-            surfaceStyle: ThemeSurfaceStyle(wireValue: theme.surfaceStyle)
+            surfaceStyle: ThemeSurfaceStyle(wireValue: theme.surfaceStyle),
+            isLight: useLight,
+            colorSchemeMode: mode
         )
     }
 

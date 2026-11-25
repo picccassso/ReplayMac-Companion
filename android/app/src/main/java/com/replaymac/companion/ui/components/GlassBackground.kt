@@ -16,20 +16,21 @@ import androidx.compose.ui.graphics.Color
 import com.replaymac.companion.ui.theme.AppTheme
 
 /**
- * The window background every screen sits on: the theme's canvas (the
- * neutral dark grey of a macOS window by default), lifted slightly at the
- * top so glass panels read as layered.
+ * The window background every screen sits on: the theme's canvas, lifted
+ * slightly at the top so glass panels read as layered.
  */
 @Composable
 fun GlassBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val palette = AppTheme.palette
+    val topGlow = if (palette.isLight) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.05f)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AppTheme.palette.canvas)
-            .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.05f), 0.5f to Color.Transparent))
+            .background(palette.canvas)
+            .background(Brush.verticalGradient(0f to topGlow, 0.5f to Color.Transparent))
     ) {
         content()
         StatusBarScrim(Modifier.align(Alignment.TopCenter))

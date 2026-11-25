@@ -167,7 +167,7 @@ public struct ActionTile: View {
                         .font(.system(size: isCompact ? 12 : 13, weight: .semibold))
                         .foregroundColor(AppColors.textSecondary)
                         .frame(width: isCompact ? 26 : 30, height: isCompact ? 26 : 30)
-                        .background(Color.white.opacity(0.07), in: Circle())
+                        .background(AppColors.controlPillBackground, in: Circle())
                 }
                 .buttonStyle(GlassPressableStyle())
                 .padding(.trailing, isCompact ? 8 : 10)

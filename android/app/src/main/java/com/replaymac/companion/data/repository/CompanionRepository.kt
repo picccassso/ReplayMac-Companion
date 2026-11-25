@@ -3,7 +3,6 @@ package com.replaymac.companion.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
-import android.util.Log
 import com.replaymac.companion.data.connection.AutoReconnector
 import com.replaymac.companion.data.demo.DemoCompanionSession
 import com.replaymac.companion.data.model.CompanionActions
@@ -15,8 +14,11 @@ import com.replaymac.companion.data.model.DiscoveredMac
 import com.replaymac.companion.data.model.MacEndpoint
 import com.replaymac.companion.data.model.RememberedMac
 import com.replaymac.companion.data.network.CompanionLink
+import com.replaymac.companion.data.network.CompanionMediaUrl
 import com.replaymac.companion.data.network.CompanionWebSocketClient
 import com.replaymac.companion.data.network.NsdDiscoveryManager
+import com.replaymac.companion.data.network.QrPairingPayload
+import com.replaymac.companion.ui.screens.HomeControl
 import com.replaymac.companion.ui.theme.ThemePalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,31 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+data class AudioLevelsState(
+    val microphone: Float = 0f,
+    val systemAudio: Float = 0f
+)
+
+data class ActionFeedbackState(
+    val id: Long,
+    val kind: String,
+    val title: String,
+    val message: String
+)
+
+sealed interface ClipMediaState {
+    data object Idle : ClipMediaState
+    data object Loading : ClipMediaState
+    data class Ready(
+        val url: String,
+        val filename: String,
+        val fileSize: Long?,
+        val mimeType: String
+    ) : ClipMediaState
+    data class Error(val message: String) : ClipMediaState
+}
 
 class CompanionRepository(
     context: Context,
@@ -42,8 +69,8 @@ class CompanionRepository(
 ) {
     companion object {
         private const val TAG = "CompanionRepository"
-        private const val PREFS_NAME = "replaymac_companion_prefs"
-        private const val KEY_DEVICE_ID = "device_id"
+        const val PREFS_NAME = "replaymac_companion_prefs"
+        const val KEY_DEVICE_ID = "device_id"
         private const val KEY_LAST_HOST = "last_host"
         private const val KEY_LAST_PORT = "last_port"
         private const val KEY_KEEP_AWAKE = "keep_awake"
@@ -61,7 +88,7 @@ class CompanionRepository(
         newId
     }
 
-    private val formattedDeviceName: String = run {
+    val formattedDeviceName: String = run {
         val manufacturer = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
         val model = Build.MODEL.orEmpty()
         if (model.startsWith(manufacturer, ignoreCase = true)) {
@@ -101,6 +128,10 @@ class CompanionRepository(
     val discoveredMacs: StateFlow<List<DiscoveredMac>> = nsdManager.discoveredMacs
     val isDiscovering: StateFlow<Boolean> = nsdManager.isDiscovering
     private val rememberedMacStore = RememberedMacStore(prefs)
+    private val deckStore = DeckCustomizationStore(prefs)
+
+    private val _deckConfig = MutableStateFlow(deckStore.load())
+    val deckConfig: StateFlow<DeckConfig> = _deckConfig.asStateFlow()
 
     private val _previouslyConnectedMacs = MutableStateFlow<List<RememberedMac>>(rememberedMacStore.loadAll())
     val previouslyConnectedMacs: StateFlow<List<RememberedMac>> = _previouslyConnectedMacs.asStateFlow()
@@ -127,6 +158,9 @@ class CompanionRepository(
     @Volatile private var isForeground = false
     private var backgroundDisconnectJob: Job? = null
 
+    /** Remaining candidate endpoints from a multi-host QR pairing scan. */
+    @Volatile private var pendingQrCandidates: List<MacEndpoint> = emptyList()
+
     /**
      * The demo's Connected state while it runs. Otherwise the socket's, shown as
      * [ConnectionState.Reconnecting] while the remembered Mac is being found.
@@ -146,6 +180,16 @@ class CompanionRepository(
 
     private val _thumbnails = MutableStateFlow<Map<String, String>>(emptyMap())
     val thumbnails: StateFlow<Map<String, String>> = _thumbnails.asStateFlow()
+
+    private val _audioLevels = MutableStateFlow(AudioLevelsState())
+    val audioLevels: StateFlow<AudioLevelsState> = _audioLevels.asStateFlow()
+
+    private val feedbackIdGenerator = AtomicLong(1L)
+    private val _actionFeedback = MutableStateFlow<ActionFeedbackState?>(null)
+    val actionFeedback: StateFlow<ActionFeedbackState?> = _actionFeedback.asStateFlow()
+
+    private val _clipMediaStates = MutableStateFlow<Map<String, ClipMediaState>>(emptyMap())
+    val clipMediaStates: StateFlow<Map<String, ClipMediaState>> = _clipMediaStates.asStateFlow()
 
     private val pendingThumbnailRequests = ConcurrentHashMap.newKeySet<String>()
 
@@ -184,6 +228,10 @@ class CompanionRepository(
         themes.setMatchMac(enabled)
     }
 
+    fun setSystemDark(isDark: Boolean) {
+        themes.setSystemDark(isDark)
+    }
+
     /** Demo only: wears another atmosphere, which comes back through the demo's snapshots. */
     fun selectDemoAtmosphere(id: String) {
         if (demo.isRunning) demo.selectAtmosphere(id)
@@ -204,12 +252,23 @@ class CompanionRepository(
 
     /** A connection the user chose; it replaces any automatic reconnect in progress. */
     fun connect(host: String, port: Int = CompanionWebSocketClient.DEFAULT_PORT) {
+        pendingQrCandidates = emptyList()
         reconnector.stop()
         openSocket(MacEndpoint(host, port))
     }
 
+    /** Connects using candidates from a scanned QR code, trying remaining hosts if the first is unreachable. */
+    fun connectFromQr(payload: QrPairingPayload) {
+        reconnector.stop()
+        val endpoints = payload.hosts.map { MacEndpoint(it, payload.port) }
+        val first = endpoints.firstOrNull() ?: return
+        pendingQrCandidates = endpoints.drop(1)
+        openSocket(first)
+    }
+
     /** Leaves the Mac, or the demo, for the Connect screen. */
     fun disconnect() {
+        pendingQrCandidates = emptyList()
         demo.stop()
         reconnector.stop()
         wsClient.disconnect()
@@ -220,6 +279,7 @@ class CompanionRepository(
 
     /** Swaps any Mac connection for the demo Mac, without touching the network. */
     fun startDemo() {
+        pendingQrCandidates = emptyList()
         reconnector.stop()
         wsClient.disconnect()
         clearMacState()
@@ -230,11 +290,28 @@ class CompanionRepository(
     private fun clearMacState() {
         _snapshot.value = CompanionStateSnapshot()
         _thumbnails.value = emptyMap()
+        _audioLevels.value = AudioLevelsState()
+        _actionFeedback.value = null
+        _clipMediaStates.value = emptyMap()
         pendingThumbnailRequests.clear()
     }
 
     fun clearError() {
+        pendingQrCandidates = emptyList()
         wsClient.clearError()
+    }
+
+    fun dismissActionFeedback() {
+        _actionFeedback.value = null
+    }
+
+    fun postLocalFeedback(kind: String, title: String, message: String) {
+        _actionFeedback.value = ActionFeedbackState(
+            id = feedbackIdGenerator.getAndIncrement(),
+            kind = kind,
+            title = title,
+            message = message
+        )
     }
 
     /**
@@ -313,9 +390,26 @@ class CompanionRepository(
 
     private fun onSocketStateChanged(state: ConnectionState) {
         when {
-            state is ConnectionState.Connected -> rememberConnectedMac(state)
-            state is ConnectionState.Failed && state.pairingDenied -> forgetAllMacs()
-            state is ConnectionState.Failed && state.wasConnected -> reconnectToRememberedMac()
+            state is ConnectionState.Connected -> {
+                pendingQrCandidates = emptyList()
+                rememberConnectedMac(state)
+            }
+            state is ConnectionState.PendingApproval -> {
+                pendingQrCandidates = emptyList()
+            }
+            state is ConnectionState.Failed && state.pairingDenied -> {
+                pendingQrCandidates = emptyList()
+                forgetAllMacs()
+            }
+            state is ConnectionState.Failed && !state.wasConnected && pendingQrCandidates.isNotEmpty() -> {
+                val next = pendingQrCandidates.first()
+                pendingQrCandidates = pendingQrCandidates.drop(1)
+                openSocket(next)
+                return
+            }
+            state is ConnectionState.Failed && state.wasConnected -> {
+                reconnectToRememberedMac()
+            }
         }
         updateDiscovery()
     }
@@ -348,6 +442,10 @@ class CompanionRepository(
         activeLink.sendAction(CompanionActions.SAVE_REPLAY)
     }
 
+    fun saveReplayDuration(durationSeconds: Int) {
+        activeLink.saveReplayDuration(durationSeconds)
+    }
+
     fun saveExtendedReplay() {
         activeLink.sendAction(CompanionActions.SAVE_EXTENDED_REPLAY)
     }
@@ -372,6 +470,23 @@ class CompanionRepository(
         activeLink.sendAction(CompanionActions.TOGGLE_CAMERA)
     }
 
+    fun toggleCursor() {
+        activeLink.sendAction(CompanionActions.TOGGLE_CURSOR)
+    }
+
+    fun toggleAutoRecordGames() {
+        activeLink.sendAction(CompanionActions.TOGGLE_AUTO_RECORD_GAMES)
+    }
+
+    fun subscribeAudioLevels() {
+        activeLink.subscribeAudioLevels()
+    }
+
+    fun unsubscribeAudioLevels() {
+        activeLink.unsubscribeAudioLevels()
+        _audioLevels.value = AudioLevelsState()
+    }
+
     fun revealClip(clipId: String) {
         activeLink.revealClip(clipId)
     }
@@ -388,9 +503,45 @@ class CompanionRepository(
         activeLink.copyClip(clipId)
     }
 
+    fun toggleClipFavorite(clipId: String) {
+        activeLink.toggleClipFavorite(clipId)
+    }
+
+    fun updateClipMetadata(
+        clipId: String,
+        isFavorite: Boolean? = null,
+        tags: List<String>? = null,
+        note: String? = null
+    ) {
+        activeLink.updateClipMetadata(clipId, isFavorite, tags, note)
+    }
+
+    fun renameClip(clipId: String, newName: String) {
+        activeLink.renameClip(clipId, newName)
+    }
+
+    fun requestClipMedia(clipId: String) {
+        _clipMediaStates.update { it + (clipId to ClipMediaState.Loading) }
+        if (!activeLink.requestClipMedia(clipId)) {
+            _clipMediaStates.update {
+                it + (clipId to ClipMediaState.Error("Not connected to ReplayMac."))
+            }
+        }
+    }
+
+    fun clearClipMediaState(clipId: String) {
+        _clipMediaStates.update { it - clipId }
+    }
+
     fun setMicrophoneVolume(volume: Double) {
-        val clamped = volume.coerceIn(0.0, 1.0)
-        _snapshot.update { it.copy(microphoneVolume = clamped) }
+        val maxGain = maxOf(1.0, _snapshot.value.microphoneGainMax)
+        val clamped = volume.coerceIn(0.0, maxGain)
+        _snapshot.update {
+            it.copy(
+                microphoneGain = clamped,
+                microphoneVolume = clamped.coerceIn(0.0, 1.0)
+            )
+        }
         activeLink.setVolume(CompanionVolumeTargets.MICROPHONE, clamped)
     }
 
@@ -416,10 +567,40 @@ class CompanionRepository(
         activeLink.applyProfile(profileId)
     }
 
+    fun setCameraLayout(position: String? = null, size: String? = null) {
+        activeLink.setCameraLayout(position, size)
+    }
+
+    fun pushToMute(active: Boolean) {
+        activeLink.pushToMute(active)
+    }
+
     fun requestThumbnail(clipId: String) {
         if (!_thumbnails.value.containsKey(clipId) && pendingThumbnailRequests.add(clipId)) {
             activeLink.getThumbnail(clipId)
         }
+    }
+
+    // ==================== Deck customization ====================
+
+    fun moveDeckTile(control: HomeControl, delta: Int) {
+        _deckConfig.value = deckStore.moveTile(control, delta)
+    }
+
+    fun setDeckTileVisible(control: HomeControl, visible: Boolean) {
+        _deckConfig.value = deckStore.setTileVisible(control, visible)
+    }
+
+    fun setDeckOledAutoDim(enabled: Boolean) {
+        _deckConfig.value = deckStore.setOledAutoDim(enabled)
+    }
+
+    fun setDeckVolumeButtonSave(enabled: Boolean) {
+        _deckConfig.value = deckStore.setVolumeButtonSave(enabled)
+    }
+
+    fun resetDeckConfig() {
+        _deckConfig.value = deckStore.reset()
     }
 
     private fun handleServerEvent(event: CompanionServerEvent, fromDemo: Boolean) {
@@ -436,6 +617,36 @@ class CompanionRepository(
                         current + (event.clipId to event.base64)
                     }
                 }
+            }
+            is CompanionServerEvent.AudioLevels -> {
+                _audioLevels.value = AudioLevelsState(
+                    microphone = event.microphone.toFloat().coerceIn(0f, 1f),
+                    systemAudio = event.systemAudio.toFloat().coerceIn(0f, 1f)
+                )
+            }
+            is CompanionServerEvent.ActionFeedback -> {
+                _actionFeedback.value = ActionFeedbackState(
+                    id = feedbackIdGenerator.getAndIncrement(),
+                    kind = event.kind,
+                    title = event.title,
+                    message = event.message
+                )
+            }
+            is CompanionServerEvent.ClipMedia -> {
+                val resp = event.response
+                val connectedHost = (wsClient.connectionState.value as? ConnectionState.Connected)?.host
+                val nextState = when {
+                    !resp.error.isNullOrBlank() -> ClipMediaState.Error(resp.error)
+                    resp.httpPort <= 0 || resp.token.isNullOrBlank() || connectedHost.isNullOrBlank() ->
+                        ClipMediaState.Error("Clip media unavailable.")
+                    else -> ClipMediaState.Ready(
+                        url = CompanionMediaUrl.build(connectedHost, resp.httpPort, resp.clipId, resp.token),
+                        filename = resp.filename ?: "clip.mp4",
+                        fileSize = resp.fileSize,
+                        mimeType = resp.mimeType ?: "video/mp4"
+                    )
+                }
+                _clipMediaStates.update { it + (resp.clipId to nextState) }
             }
             else -> {}
         }
