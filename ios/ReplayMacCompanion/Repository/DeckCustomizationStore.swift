@@ -42,20 +42,17 @@ public enum DeckTileId: String, Codable, Sendable, CaseIterable, Identifiable {
 public struct DeckConfiguration: Codable, Sendable, Equatable {
     public var orderedTiles: [DeckTileId]
     public var hiddenTiles: Set<DeckTileId>
-    public var oledAutoDimEnabled: Bool
     public var volumeButtonSaveEnabled: Bool
 
     public static let `default` = DeckConfiguration(
         orderedTiles: DeckTileId.allCases,
         hiddenTiles: [],
-        oledAutoDimEnabled: false,
         volumeButtonSaveEnabled: false
     )
 
     public init(
         orderedTiles: [DeckTileId] = DeckTileId.allCases,
         hiddenTiles: Set<DeckTileId> = [],
-        oledAutoDimEnabled: Bool = false,
         volumeButtonSaveEnabled: Bool = false
     ) {
         // Ensure any newly added enum cases are appended without duplicates.
@@ -69,8 +66,25 @@ public struct DeckConfiguration: Codable, Sendable, Equatable {
         }
         self.orderedTiles = normalized
         self.hiddenTiles = hiddenTiles
-        self.oledAutoDimEnabled = oledAutoDimEnabled
         self.volumeButtonSaveEnabled = volumeButtonSaveEnabled
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case orderedTiles
+        case hiddenTiles
+        case volumeButtonSaveEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let orderedTiles = try container.decodeIfPresent([DeckTileId].self, forKey: .orderedTiles) ?? DeckTileId.allCases
+        let hiddenTiles = try container.decodeIfPresent(Set<DeckTileId>.self, forKey: .hiddenTiles) ?? []
+        let volumeButtonSaveEnabled = try container.decodeIfPresent(Bool.self, forKey: .volumeButtonSaveEnabled) ?? false
+        self.init(
+            orderedTiles: orderedTiles,
+            hiddenTiles: hiddenTiles,
+            volumeButtonSaveEnabled: volumeButtonSaveEnabled
+        )
     }
 
     public func isVisible(_ tile: DeckTileId) -> Bool {
@@ -103,7 +117,6 @@ public final class DeckCustomizationStore: @unchecked Sendable {
         return DeckConfiguration(
             orderedTiles: decoded.orderedTiles,
             hiddenTiles: decoded.hiddenTiles,
-            oledAutoDimEnabled: decoded.oledAutoDimEnabled,
             volumeButtonSaveEnabled: decoded.volumeButtonSaveEnabled
         )
     }

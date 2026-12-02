@@ -591,10 +591,6 @@ class CompanionRepository(
         _deckConfig.value = deckStore.setTileVisible(control, visible)
     }
 
-    fun setDeckOledAutoDim(enabled: Boolean) {
-        _deckConfig.value = deckStore.setOledAutoDim(enabled)
-    }
-
     fun setDeckVolumeButtonSave(enabled: Boolean) {
         _deckConfig.value = deckStore.setVolumeButtonSave(enabled)
     }
@@ -608,7 +604,13 @@ class CompanionRepository(
             is CompanionServerEvent.Snapshot -> applySnapshot(event.snapshot, fromDemo)
             is CompanionServerEvent.StateChanged -> applySnapshot(event.snapshot, fromDemo)
             is CompanionServerEvent.Telemetry -> {
-                _snapshot.update { it.applying(event.tick) }
+                _snapshot.update { current ->
+                    if (current.hasVisibleTelemetryChange(event.tick)) {
+                        current.applying(event.tick)
+                    } else {
+                        current
+                    }
+                }
             }
             is CompanionServerEvent.Thumbnail -> {
                 pendingThumbnailRequests.remove(event.clipId)

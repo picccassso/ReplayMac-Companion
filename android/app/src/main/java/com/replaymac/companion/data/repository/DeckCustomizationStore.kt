@@ -8,7 +8,6 @@ import org.json.JSONObject
 data class DeckConfig(
     val tileOrder: List<HomeControl> = HomeControl.entries,
     val hiddenTiles: Set<HomeControl> = emptySet(),
-    val oledAutoDimEnabled: Boolean = true,
     val volumeButtonSaveEnabled: Boolean = false
 ) {
     fun isTileVisible(control: HomeControl): Boolean = !hiddenTiles.contains(control)
@@ -21,7 +20,7 @@ data class DeckConfig(
 
 /**
  * Persists Enhanced Deck Mode preferences: tile order, tile visibility,
- * OLED auto-dimming, and hardware volume button quick-save.
+ * and hardware volume button quick-save.
  */
 class DeckCustomizationStore(private val prefs: SharedPreferences) {
     companion object {
@@ -56,7 +55,6 @@ class DeckCustomizationStore(private val prefs: SharedPreferences) {
             DeckConfig(
                 tileOrder = parsedOrder,
                 hiddenTiles = hidden,
-                oledAutoDimEnabled = obj.optBoolean("oledAutoDimEnabled", true),
                 volumeButtonSaveEnabled = obj.optBoolean("volumeButtonSaveEnabled", false)
             )
         } catch (_: Exception) {
@@ -68,7 +66,6 @@ class DeckCustomizationStore(private val prefs: SharedPreferences) {
         val obj = JSONObject().apply {
             put("tileOrder", JSONArray(config.tileOrder.map { it.name }))
             put("hiddenTiles", JSONArray(config.hiddenTiles.map { it.name }))
-            put("oledAutoDimEnabled", config.oledAutoDimEnabled)
             put("volumeButtonSaveEnabled", config.volumeButtonSaveEnabled)
         }
         prefs.edit().putString(KEY_DECK_CONFIG, obj.toString()).apply()
@@ -91,9 +88,6 @@ class DeckCustomizationStore(private val prefs: SharedPreferences) {
         val updated = if (visible) current.hiddenTiles - control else current.hiddenTiles + control
         return current.copy(hiddenTiles = updated).also(::save)
     }
-
-    fun setOledAutoDim(enabled: Boolean): DeckConfig =
-        load().copy(oledAutoDimEnabled = enabled).also(::save)
 
     fun setVolumeButtonSave(enabled: Boolean): DeckConfig =
         load().copy(volumeButtonSaveEnabled = enabled).also(::save)

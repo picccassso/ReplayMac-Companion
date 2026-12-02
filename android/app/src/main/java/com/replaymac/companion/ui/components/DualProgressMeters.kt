@@ -54,13 +54,20 @@ fun ProgressMeter(
     modifier: Modifier = Modifier
 ) {
     val safeCap = capSeconds.coerceAtLeast(1)
+    val suffix = meterFillSuffix(availableSeconds, safeCap)
+    val isReady = suffix == "Ready"
+    // Quantize to whole-second steps (and snap to 1f when Ready) so minor
+    // floating-point jitter doesn't restart a 400 ms GPU animation every second.
+    val targetFraction = if (isReady) {
+        1f
+    } else {
+        (availableSeconds.toInt().coerceAtLeast(0).toFloat() / safeCap.toFloat()).coerceIn(0f, 1f)
+    }
     val fraction by animateFloatAsState(
-        targetValue = (availableSeconds / safeCap).toFloat().coerceIn(0f, 1f),
+        targetValue = targetFraction,
         animationSpec = tween(400),
         label = "meterProgress"
     )
-    val suffix = meterFillSuffix(availableSeconds, safeCap)
-    val isReady = suffix == "Ready"
     val barColor by animateColorAsState(if (isReady) AppColors.Success else AppTheme.palette.accent, label = "meterColor")
     val digits = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
 

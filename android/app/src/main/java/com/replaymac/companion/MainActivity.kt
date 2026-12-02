@@ -269,7 +269,6 @@ fun CompanionAppContent(
                 onPushToMute = { active -> viewModel.pushToMute(active) },
                 onMoveDeckTile = { ctrl, delta -> viewModel.moveDeckTile(ctrl, delta) },
                 onSetDeckTileVisible = { ctrl, vis -> viewModel.setDeckTileVisible(ctrl, vis) },
-                onSetDeckOledAutoDim = { enabled -> viewModel.setDeckOledAutoDim(enabled) },
                 onSetDeckVolumeButtonSave = { enabled -> viewModel.setDeckVolumeButtonSave(enabled) },
                 onResetDeckConfig = { viewModel.resetDeckConfig() }
             )

@@ -11,13 +11,12 @@ import org.junit.Test
 class DeckCustomizationStoreTest {
 
     @Test
-    fun defaultsIncludeAllTilesInStandardOrderWithOledDimOn() {
+    fun defaultsIncludeAllTilesInStandardOrder() {
         val store = DeckCustomizationStore(FakeSharedPreferences())
         val config = store.load()
 
         assertEquals(HomeControl.entries, config.tileOrder)
         assertTrue(config.hiddenTiles.isEmpty())
-        assertTrue(config.oledAutoDimEnabled)
         assertFalse(config.volumeButtonSaveEnabled)
     }
 
@@ -28,13 +27,11 @@ class DeckCustomizationStoreTest {
 
         store.moveTile(HomeControl.Microphone, -2)
         store.setTileVisible(HomeControl.Session, false)
-        store.setOledAutoDim(false)
         store.setVolumeButtonSave(true)
 
         val reloaded = DeckCustomizationStore(prefs).load()
         assertEquals(HomeControl.Microphone, reloaded.tileOrder[2])
         assertFalse(reloaded.isTileVisible(HomeControl.Session))
-        assertFalse(reloaded.oledAutoDimEnabled)
         assertTrue(reloaded.volumeButtonSaveEnabled)
 
         val visible = reloaded.orderedVisibleControls(
@@ -44,10 +41,23 @@ class DeckCustomizationStoreTest {
     }
 
     @Test
+    fun loadsLegacyJsonWithRemovedOledAutoDimField() {
+        val prefs = FakeSharedPreferences()
+        prefs.edit().putString(
+            DeckCustomizationStore.KEY_DECK_CONFIG,
+            """{"tileOrder":["Microphone","SaveReplay"],"hiddenTiles":["Camera"],"oledAutoDimEnabled":true,"volumeButtonSaveEnabled":true}"""
+        ).apply()
+
+        val loaded = DeckCustomizationStore(prefs).load()
+        assertEquals(HomeControl.Microphone, loaded.tileOrder.first())
+        assertFalse(loaded.isTileVisible(HomeControl.Camera))
+        assertTrue(loaded.volumeButtonSaveEnabled)
+    }
+
+    @Test
     fun resetRestoresDefaultConfig() {
         val store = DeckCustomizationStore(FakeSharedPreferences())
         store.setTileVisible(HomeControl.SaveReplay, false)
-        store.setOledAutoDim(false)
         store.setVolumeButtonSave(true)
 
         val reset = store.reset()

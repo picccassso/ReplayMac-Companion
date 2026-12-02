@@ -736,7 +736,10 @@ public final class CompanionRepository: @unchecked Sendable {
 
         case .telemetry(let tick):
             markForegroundPongReceived()
-            snapshotSubject.send(snapshotSubject.value.applying(tick))
+            let current = snapshotSubject.value
+            if current.hasVisibleTelemetryChange(tick) {
+                snapshotSubject.send(current.applying(tick))
+            }
 
         case .thumbnail(let clipId, let base64):
             lock.lock()

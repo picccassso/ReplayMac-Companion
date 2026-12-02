@@ -697,6 +697,56 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         isCameraOverlayAvailable
     }
 
+    public struct TelemetryDisplayKey: Equatable, Sendable {
+        public let displayedRecordingSeconds: Int
+        public let displayedBufferedSeconds: Int
+        public let isQuickBufferReady: Bool
+        public let hasMinimumQuickBuffer: Bool
+        public let displayedExtendedSeconds: Int
+        public let isExtendedBufferReady: Bool
+        public let bufferMemoryFormatted: String
+    }
+
+    /// Captures the UI-visible projection of live telemetry fields so redundant 1 Hz ticks
+    /// can be skipped once displayed counters, readiness flags, and memory formatting stabilize.
+    public func telemetryDisplayKey() -> TelemetryDisplayKey {
+        let quickCap = max(1, bufferDurationSeconds)
+        let extendedCap = max(1, longBufferDurationSeconds)
+        let recordingCap = longBufferEnabled ? max(quickCap, extendedCap) : quickCap
+
+        let displayedRecordingSeconds: Int
+        if isSessionRecording {
+            displayedRecordingSeconds = max(0, Int(sessionElapsedSeconds))
+        } else if isRecording {
+            displayedRecordingSeconds = max(0, Int(min(recordingElapsedSeconds, Double(recordingCap))))
+        } else {
+            displayedRecordingSeconds = 0
+        }
+
+        let displayedBufferedSeconds = max(0, Int(min(bufferedSeconds, Double(quickCap))))
+        let isQuickBufferReady = bufferedSeconds >= Double(quickCap)
+        let hasMinimumQuickBuffer = bufferedSeconds >= 1.0
+        let displayedExtendedSeconds = longBufferEnabled
+            ? max(0, Int(min(extendedBufferElapsedSeconds, Double(extendedCap))))
+            : 0
+        let isExtendedBufferReady = longBufferEnabled && extendedBufferElapsedSeconds >= Double(extendedCap)
+
+        return TelemetryDisplayKey(
+            displayedRecordingSeconds: displayedRecordingSeconds,
+            displayedBufferedSeconds: displayedBufferedSeconds,
+            isQuickBufferReady: isQuickBufferReady,
+            hasMinimumQuickBuffer: hasMinimumQuickBuffer,
+            displayedExtendedSeconds: displayedExtendedSeconds,
+            isExtendedBufferReady: isExtendedBufferReady,
+            bufferMemoryFormatted: bufferMemoryFormatted
+        )
+    }
+
+    /// Returns true if applying `tick` changes any telemetry value visible in the UI.
+    public func hasVisibleTelemetryChange(_ tick: CompanionTelemetryTick) -> Bool {
+        telemetryDisplayKey() != applying(tick).telemetryDisplayKey()
+    }
+
     /// Returns a copy of this snapshot with live telemetry fields updated while preserving all other fields.
     public func applying(_ tick: CompanionTelemetryTick) -> CompanionStateSnapshot {
         CompanionStateSnapshot(

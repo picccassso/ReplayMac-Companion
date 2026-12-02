@@ -382,7 +382,52 @@ data class CompanionStateSnapshot(
         bufferMemoryBytes = tick.bufferMemoryBytes,
         bufferMemoryFormatted = tick.bufferMemoryFormatted
     )
+
+    /**
+     * Projection of telemetry fields that can actually change what the UI renders.
+     * Used to ignore 1 Hz steady-state ticks once the buffer is full so Deck Mode
+     * and Home don't recompose when nothing visible changed.
+     */
+    internal fun telemetryDisplayKey(): TelemetryDisplayKey {
+        val quickCap = bufferDurationSeconds.coerceAtLeast(1)
+        val extendedCap = longBufferDurationSeconds.coerceAtLeast(1)
+        val recordingCap = if (longBufferEnabled) maxOf(quickCap, extendedCap) else quickCap
+        val displayedRecordingSeconds = when {
+            isSessionRecording -> sessionElapsedSeconds.toInt().coerceAtLeast(0)
+            isRecording -> minOf(recordingElapsedSeconds, recordingCap.toDouble()).toInt().coerceAtLeast(0)
+            else -> 0
+        }
+        val displayedBufferedSeconds = minOf(bufferedSeconds, quickCap.toDouble()).toInt().coerceAtLeast(0)
+        val displayedExtendedSeconds = if (longBufferEnabled) {
+            minOf(extendedBufferElapsedSeconds, extendedCap.toDouble()).toInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+        return TelemetryDisplayKey(
+            displayedRecordingSeconds = displayedRecordingSeconds,
+            displayedBufferedSeconds = displayedBufferedSeconds,
+            isQuickBufferReady = bufferedSeconds >= quickCap,
+            hasMinimumQuickBuffer = bufferedSeconds >= 1.0,
+            displayedExtendedSeconds = displayedExtendedSeconds,
+            isExtendedBufferReady = longBufferEnabled && extendedBufferElapsedSeconds >= extendedCap,
+            bufferMemoryFormatted = bufferMemoryFormatted
+        )
+    }
+
+    /** True when applying [tick] would alter anything visible in the companion UI. */
+    fun hasVisibleTelemetryChange(tick: CompanionTelemetryTick): Boolean =
+        telemetryDisplayKey() != applying(tick).telemetryDisplayKey()
 }
+
+internal data class TelemetryDisplayKey(
+    val displayedRecordingSeconds: Int,
+    val displayedBufferedSeconds: Int,
+    val isQuickBufferReady: Boolean,
+    val hasMinimumQuickBuffer: Boolean,
+    val displayedExtendedSeconds: Int,
+    val isExtendedBufferReady: Boolean,
+    val bufferMemoryFormatted: String
+)
 
 @Serializable
 data class CompanionTelemetryTick(

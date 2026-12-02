@@ -32,7 +32,8 @@ class CompanionWebSocketClient(
     private val clientVersion: String = BuildConfig.VERSION_NAME,
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         // Keepalive; ReplayMac answers these frames itself, so no app-level ping is needed.
-        .pingInterval(15, TimeUnit.SECONDS)
+        // 45 s keeps LAN/NAT sockets alive while letting mobile Wi-Fi radios sleep longer.
+        .pingInterval(45, TimeUnit.SECONDS)
         // Short, so trying a remembered Mac's old address on a new network fails fast.
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS) // Indefinite for WebSocket

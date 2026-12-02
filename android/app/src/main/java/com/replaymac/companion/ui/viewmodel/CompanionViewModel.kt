@@ -390,10 +390,6 @@ class CompanionViewModel(
         repository.setDeckTileVisible(control, visible)
     }
 
-    fun setDeckOledAutoDim(enabled: Boolean) {
-        repository.setDeckOledAutoDim(enabled)
-    }
-
     fun setDeckVolumeButtonSave(enabled: Boolean) {
         repository.setDeckVolumeButtonSave(enabled)
     }

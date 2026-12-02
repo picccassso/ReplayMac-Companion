@@ -3,6 +3,7 @@ package com.replaymac.companion.data.network
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.util.Log
 import com.replaymac.companion.data.model.DiscoveredMac
 import kotlinx.coroutines.CoroutineScope
@@ -16,9 +17,50 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
+/** Controls the Wi-Fi multicast lock so it is only held during active NSD discovery. */
+interface MulticastLockController {
+    fun acquire()
+    fun release()
+}
+
+private class WifiMulticastLockController(context: Context) : MulticastLockController {
+    private val appContext = context.applicationContext
+    private var lock: WifiManager.MulticastLock? = null
+
+    @Synchronized
+    override fun acquire() {
+        try {
+            val current = lock ?: (appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+                ?.createMulticastLock("ReplayMacCompanionMulticastLock")
+                ?.apply { setReferenceCounted(false) }
+                ?.also { lock = it }
+            if (current != null && !current.isHeld) {
+                current.acquire()
+                Log.d("NsdDiscoveryManager", "Multicast lock acquired for NSD discovery")
+            }
+        } catch (e: Exception) {
+            Log.w("NsdDiscoveryManager", "Failed to acquire multicast lock: ${e.message}")
+        }
+    }
+
+    @Synchronized
+    override fun release() {
+        try {
+            val current = lock
+            if (current != null && current.isHeld) {
+                current.release()
+                Log.d("NsdDiscoveryManager", "Multicast lock released")
+            }
+        } catch (e: Exception) {
+            Log.w("NsdDiscoveryManager", "Failed to release multicast lock: ${e.message}")
+        }
+    }
+}
+
 class NsdDiscoveryManager(
     private val context: Context,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO),
+    private val multicastLock: MulticastLockController = WifiMulticastLockController(context)
 ) {
     companion object {
         private const val TAG = "NsdDiscoveryManager"
@@ -83,6 +125,8 @@ class NsdDiscoveryManager(
                     if (isRestartPending) {
                         isRestartPending = false
                         startDiscovery()
+                    } else {
+                        multicastLock.release()
                     }
                 }
             }
@@ -94,6 +138,7 @@ class NsdDiscoveryManager(
                     isStopping = false
                     discoveryListener = null
                     isRestartPending = false
+                    multicastLock.release()
                 }
             }
 
@@ -106,12 +151,15 @@ class NsdDiscoveryManager(
                     if (isRestartPending) {
                         isRestartPending = false
                         startDiscovery()
+                    } else {
+                        multicastLock.release()
                     }
                 }
             }
         }
 
         discoveryListener = listener
+        multicastLock.acquire()
 
         try {
             manager.discoverServices(
@@ -123,15 +171,25 @@ class NsdDiscoveryManager(
             Log.e(TAG, "Failed to start discovery", e)
             _isDiscovering.value = false
             discoveryListener = null
+            multicastLock.release()
         }
     }
 
     @Synchronized
     fun stopDiscovery() {
         isRestartPending = false
-        if (!_isDiscovering.value && discoveryListener == null) return
-        val manager = nsdManager ?: return
-        val listener = discoveryListener ?: return
+        if (!_isDiscovering.value && discoveryListener == null) {
+            multicastLock.release()
+            return
+        }
+        val manager = nsdManager ?: run {
+            multicastLock.release()
+            return
+        }
+        val listener = discoveryListener ?: run {
+            multicastLock.release()
+            return
+        }
 
         if (isStopping) return
         isStopping = true
@@ -148,6 +206,8 @@ class NsdDiscoveryManager(
             _isDiscovering.value = false
             isStopping = false
             discoveryListener = null
+        } finally {
+            multicastLock.release()
         }
     }
 

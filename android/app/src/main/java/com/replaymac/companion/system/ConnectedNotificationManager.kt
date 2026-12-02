@@ -21,7 +21,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+/** Only the fields actually rendered in the persistent connected notification. */
+internal data class ConnectedNotificationState(
+    val serverName: String,
+    val headline: String,
+    val isMicrophoneMuted: Boolean
+)
+
+internal fun connectedNotificationStateFor(
+    connectionState: ConnectionState,
+    snapshot: CompanionStateSnapshot
+): ConnectedNotificationState? {
+    val connected = connectionState as? ConnectionState.Connected ?: return null
+    return ConnectedNotificationState(
+        serverName = connected.serverName,
+        headline = HomeControlLabels.headline(snapshot),
+        isMicrophoneMuted = snapshot.isMicrophoneMuted
+    )
+}
 
 /**
  * Maintains a quiet persistent notification while connected to ReplayMac (when
@@ -39,13 +59,47 @@ class ConnectedNotificationManager(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val openIntent: PendingIntent by lazy {
+        PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private val savePendingIntent: PendingIntent by lazy {
+        PendingIntent.getBroadcast(
+            context,
+            1,
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_SAVE_REPLAY
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private val mutePendingIntent: PendingIntent by lazy {
+        PendingIntent.getBroadcast(
+            context,
+            2,
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_TOGGLE_MIC
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     fun start() {
         ensureChannel()
         scope.launch {
-            combine(repository.connectionState, repository.snapshot) { conn, snap -> conn to snap }
-                .collect { (conn, snap) ->
-                    if (conn is ConnectionState.Connected) {
-                        updateNotification(conn, snap)
+            combine(repository.connectionState, repository.snapshot, ::connectedNotificationStateFor)
+                .distinctUntilChanged()
+                .collect { state ->
+                    if (state != null) {
+                        updateNotification(state)
                     } else {
                         cancelNotification()
                     }
@@ -54,9 +108,12 @@ class ConnectedNotificationManager(
     }
 
     fun refresh() {
-        val conn = repository.connectionState.value
-        if (conn is ConnectionState.Connected) {
-            updateNotification(conn, repository.snapshot.value)
+        val state = connectedNotificationStateFor(
+            repository.connectionState.value,
+            repository.snapshot.value
+        )
+        if (state != null) {
+            updateNotification(state)
         } else {
             cancelNotification()
         }
@@ -84,41 +141,14 @@ class ConnectedNotificationManager(
         }
     }
 
-    private fun updateNotification(conn: ConnectionState.Connected, snapshot: CompanionStateSnapshot) {
+    private fun updateNotification(state: ConnectedNotificationState) {
         if (!hasPermission()) return
 
-        val openIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val savePendingIntent = PendingIntent.getBroadcast(
-            context,
-            1,
-            Intent(context, NotificationActionReceiver::class.java).apply {
-                action = NotificationActionReceiver.ACTION_SAVE_REPLAY
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val mutePendingIntent = PendingIntent.getBroadcast(
-            context,
-            2,
-            Intent(context, NotificationActionReceiver::class.java).apply {
-                action = NotificationActionReceiver.ACTION_TOGGLE_MIC
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val micActionTitle = if (snapshot.isMicrophoneMuted) "Unmute Mic" else "Mute Mic"
+        val micActionTitle = if (state.isMicrophoneMuted) "Unmute Mic" else "Mute Mic"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_qs_save_replay)
-            .setContentTitle("Connected to ${conn.serverName}")
-            .setContentText(HomeControlLabels.headline(snapshot))
+            .setContentTitle("Connected to ${state.serverName}")
+            .setContentText(state.headline)
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)

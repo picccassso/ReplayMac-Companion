@@ -38,12 +38,10 @@ final class ProtocolV2FeaturesTests: XCTestCase {
         var custom = DeckConfiguration.default
         custom.setVisible(.camera, visible: false)
         custom.orderedTiles = [.pushToMute, .saveReplay]
-        custom.oledAutoDimEnabled = true
         custom.volumeButtonSaveEnabled = true
         let normalized = DeckConfiguration(
             orderedTiles: custom.orderedTiles,
             hiddenTiles: custom.hiddenTiles,
-            oledAutoDimEnabled: custom.oledAutoDimEnabled,
             volumeButtonSaveEnabled: custom.volumeButtonSaveEnabled
         )
         store.save(normalized)
@@ -53,11 +51,160 @@ final class ProtocolV2FeaturesTests: XCTestCase {
         XCTAssertTrue(reloaded.isVisible(.saveReplay))
         XCTAssertEqual(reloaded.orderedTiles.prefix(2), [.pushToMute, .saveReplay])
         XCTAssertEqual(reloaded.orderedTiles.count, DeckTileId.allCases.count)
-        XCTAssertTrue(reloaded.oledAutoDimEnabled)
         XCTAssertTrue(reloaded.volumeButtonSaveEnabled)
 
         store.reset()
         XCTAssertEqual(store.load(), .default)
+    }
+
+    func testDeckCustomizationStoreLoadsLegacyJSONWithOledAutoDimEnabled() throws {
+        let defaults = UserDefaults(suiteName: "test.deck.legacy.\(UUID().uuidString)")!
+        let legacyJSON = """
+        {
+          "orderedTiles": ["pushToMute", "saveReplay"],
+          "hiddenTiles": ["camera"],
+          "oledAutoDimEnabled": true,
+          "volumeButtonSaveEnabled": true
+        }
+        """
+        defaults.set(Data(legacyJSON.utf8), forKey: "deck_mode_configuration_v1")
+
+        let loaded = DeckCustomizationStore(defaults: defaults).load()
+        XCTAssertFalse(loaded.isVisible(.camera))
+        XCTAssertTrue(loaded.isVisible(.saveReplay))
+        XCTAssertEqual(loaded.orderedTiles.prefix(2), [.pushToMute, .saveReplay])
+        XCTAssertEqual(loaded.orderedTiles.count, DeckTileId.allCases.count)
+        XCTAssertTrue(loaded.volumeButtonSaveEnabled)
+    }
+
+    // MARK: - Telemetry Display Filtering & Keepalive
+
+    func testTelemetryDisplayChangeEmitsWhileBufferFillsAndCrossesThresholds() {
+        let initial = CompanionStateSnapshot(
+            isRecording: true,
+            recordingElapsedSeconds: 0.4,
+            bufferedSeconds: 0.4,
+            bufferDurationSeconds: 30,
+            bufferMemoryFormatted: "2 MB"
+        )
+
+        // Crossing 1.0s minimum save threshold must emit
+        let crossMinThreshold = CompanionTelemetryTick(
+            recordingElapsedSeconds: 1.0,
+            bufferedSeconds: 1.0,
+            bufferMemoryFormatted: "2 MB"
+        )
+        XCTAssertTrue(initial.hasVisibleTelemetryChange(crossMinThreshold))
+
+        // Filling from 12s to 13s must emit
+        let filling = CompanionStateSnapshot(
+            isRecording: true,
+            recordingElapsedSeconds: 12.0,
+            bufferedSeconds: 12.0,
+            bufferDurationSeconds: 30,
+            bufferMemoryFormatted: "18 MB"
+        )
+        let nextFillTick = CompanionTelemetryTick(
+            recordingElapsedSeconds: 13.0,
+            bufferedSeconds: 13.0,
+            bufferMemoryFormatted: "18 MB"
+        )
+        XCTAssertTrue(filling.hasVisibleTelemetryChange(nextFillTick))
+
+        // Reaching full cap (29.9 -> 30.0) flips isQuickBufferReady and must emit
+        let almostFull = CompanionStateSnapshot(
+            isRecording: true,
+            recordingElapsedSeconds: 29.9,
+            bufferedSeconds: 29.9,
+            bufferDurationSeconds: 30,
+            bufferMemoryFormatted: "45 MB"
+        )
+        let reachedCap = CompanionTelemetryTick(
+            recordingElapsedSeconds: 30.0,
+            bufferedSeconds: 30.0,
+            bufferMemoryFormatted: "45 MB"
+        )
+        XCTAssertTrue(almostFull.hasVisibleTelemetryChange(reachedCap))
+    }
+
+    func testTelemetryDisplayChangeSkipsRedundantTicksOnceBufferIsFull() {
+        let fullQuick = CompanionStateSnapshot(
+            isRecording: true,
+            recordingElapsedSeconds: 45.0,
+            bufferedSeconds: 30.0,
+            bufferDurationSeconds: 30,
+            bufferMemoryFormatted: "45 MB",
+            longBufferEnabled: false
+        )
+
+        // Recording elapsed keeps advancing past cap, but displayed values are identical
+        let redundantTick = CompanionTelemetryTick(
+            recordingElapsedSeconds: 46.0,
+            bufferedSeconds: 30.0,
+            bufferMemoryBytes: 47_500_000,
+            bufferMemoryFormatted: "45 MB"
+        )
+        XCTAssertFalse(fullQuick.hasVisibleTelemetryChange(redundantTick))
+
+        // Formatted memory string change must emit even when buffer is full
+        let memoryChangedTick = CompanionTelemetryTick(
+            recordingElapsedSeconds: 46.0,
+            bufferedSeconds: 30.0,
+            bufferMemoryBytes: 48_200_000,
+            bufferMemoryFormatted: "46 MB"
+        )
+        XCTAssertTrue(fullQuick.hasVisibleTelemetryChange(memoryChangedTick))
+
+        // With extended buffer enabled, skip once both quick & extended buffers hit their caps
+        let fullExtended = CompanionStateSnapshot(
+            isRecording: true,
+            recordingElapsedSeconds: 400.0,
+            extendedBufferElapsedSeconds: 300.0,
+            bufferedSeconds: 30.0,
+            bufferDurationSeconds: 30,
+            bufferMemoryFormatted: "45 MB",
+            longBufferEnabled: true,
+            longBufferDurationSeconds: 300
+        )
+        let redundantExtendedTick = CompanionTelemetryTick(
+            recordingElapsedSeconds: 401.0,
+            extendedBufferElapsedSeconds: 300.0,
+            bufferedSeconds: 30.0,
+            bufferMemoryFormatted: "45 MB"
+        )
+        XCTAssertFalse(fullExtended.hasVisibleTelemetryChange(redundantExtendedTick))
+    }
+
+    func testTelemetryDisplayChangeEmitsEverySecondDuringSessionRecording() {
+        let session = CompanionStateSnapshot(
+            isRecording: true,
+            isSessionRecording: true,
+            recordingElapsedSeconds: 60.0,
+            sessionElapsedSeconds: 10.2,
+            bufferedSeconds: 30.0,
+            bufferDurationSeconds: 30,
+            bufferMemoryFormatted: "45 MB"
+        )
+
+        let sameSecondTick = CompanionTelemetryTick(
+            recordingElapsedSeconds: 60.5,
+            sessionElapsedSeconds: 10.8,
+            bufferedSeconds: 30.0,
+            bufferMemoryFormatted: "45 MB"
+        )
+        XCTAssertFalse(session.hasVisibleTelemetryChange(sameSecondTick))
+
+        let nextSecondTick = CompanionTelemetryTick(
+            recordingElapsedSeconds: 61.0,
+            sessionElapsedSeconds: 11.2,
+            bufferedSeconds: 30.0,
+            bufferMemoryFormatted: "45 MB"
+        )
+        XCTAssertTrue(session.hasVisibleTelemetryChange(nextSecondTick))
+    }
+
+    func testWebSocketKeepalivePingIntervalIs45Seconds() {
+        XCTAssertEqual(CompanionWebSocketClient.pingIntervalNanoseconds, 45_000_000_000)
     }
 
     // MARK: - Volume Send Throttler

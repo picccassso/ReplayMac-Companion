@@ -3,6 +3,7 @@ import Combine
 
 public final class CompanionWebSocketClient: @unchecked Sendable {
     public static let defaultPort = 7375
+    public static let pingIntervalNanoseconds: UInt64 = 45_000_000_000
 
     public let deviceId: String
     public let deviceName: String
@@ -412,7 +413,7 @@ public final class CompanionWebSocketClient: @unchecked Sendable {
         stopPingLoopLocked()
         pingTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                try? await Task.sleep(nanoseconds: Self.pingIntervalNanoseconds)
                 guard !Task.isCancelled, let self = self else { break }
                 _ = self.ping()
             }

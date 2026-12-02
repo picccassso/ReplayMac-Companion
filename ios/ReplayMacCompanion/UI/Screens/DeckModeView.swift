@@ -1,6 +1,5 @@
 import SwiftUI
 import AVFoundation
-import Combine
 
 public struct DeckModeView: View {
     @Environment(\.themePalette) private var palette
@@ -21,12 +20,7 @@ public struct DeckModeView: View {
 
     @State private var isPushToMutePressed = false
     @State private var showCustomizeSheet = false
-    @State private var isDimmed = false
-    @State private var lastInteraction = Date()
     @StateObject private var volumeMonitor = HardwareVolumeButtonMonitor()
-
-    private static let oledAutoDimSeconds: TimeInterval = 30.0
-    private let idleTimer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
     public init(
         serverName: String,
@@ -71,69 +65,29 @@ public struct DeckModeView: View {
     }
 
     public var body: some View {
-        ZStack {
-            GlassBackground {
-                GeometryReader { geo in
-                    let isLandscape = geo.size.width > geo.size.height
-                    let columnsCount = isLandscape ? 4 : 2
-                    let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: columnsCount)
+        GlassBackground {
+            GeometryReader { geo in
+                let isLandscape = geo.size.width > geo.size.height
+                let columnsCount = isLandscape ? 4 : 2
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: columnsCount)
 
-                    VStack(spacing: 16) {
-                        deckHeader
+                VStack(spacing: 16) {
+                    deckHeader
 
-                        ScrollView(.vertical, showsIndicators: false) {
-                            LazyVGrid(columns: columns, spacing: 14) {
-                                ForEach(activeTiles) { tileId in
-                                    deckTile(for: tileId, minHeight: isLandscape ? 120 : 132)
-                                }
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: columns, spacing: 14) {
+                            ForEach(activeTiles) { tileId in
+                                deckTile(for: tileId, minHeight: isLandscape ? 120 : 132)
                             }
-                            .padding(.bottom, 20)
                         }
+                        .padding(.bottom, 20)
                     }
-                    .padding(.horizontal, isLandscape ? 24 : 16)
-                    .padding(.top, 12)
                 }
+                .padding(.horizontal, isLandscape ? 24 : 16)
+                .padding(.top, 12)
             }
-
-            if isDimmed {
-                Color.black.opacity(0.92)
-                    .ignoresSafeArea()
-                    .overlay(
-                        VStack(spacing: 8) {
-                            Image(systemName: "moon.stars.fill")
-                                .font(.system(size: 26))
-                                .foregroundColor(Color.white.opacity(0.45))
-                            Text("OLED Dimmed · Tap to wake")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(Color.white.opacity(0.50))
-                        }
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        registerInteraction()
-                    }
-                    .transition(.opacity)
-            }
-        }
-        .simultaneousGesture(
-            TapGesture().onEnded { registerInteraction() }
-        )
-        .onReceive(idleTimer) { now in
-            guard configuration.oledAutoDimEnabled, !isDimmed else { return }
-            if now.timeIntervalSince(lastInteraction) >= Self.oledAutoDimSeconds {
-                withAnimation(.easeInOut(duration: 0.4)) {
-                    isDimmed = true
-                }
-            }
-        }
-        .onChange(of: configuration.oledAutoDimEnabled) { enabled in
-            if !enabled {
-                isDimmed = false
-            }
-            registerInteraction()
         }
         .onAppear {
-            registerInteraction()
             updateVolumeMonitor()
         }
         .onChange(of: configuration.volumeButtonSaveEnabled) { _ in
@@ -183,7 +137,6 @@ public struct DeckModeView: View {
                     tint: AppColors.textSecondary,
                     selected: false,
                     onClick: {
-                        registerInteraction()
                         showCustomizeSheet = true
                     }
                 )
@@ -307,7 +260,6 @@ public struct DeckModeView: View {
         }()
 
         return Button {
-            registerInteraction()
             CompanionHaptics.tap()
             action()
         } label: {
@@ -375,7 +327,6 @@ public struct DeckModeView: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in
-                    registerInteraction()
                     if !isPushToMutePressed {
                         isPushToMutePressed = true
                         CompanionHaptics.tap()
@@ -383,7 +334,6 @@ public struct DeckModeView: View {
                     }
                 }
                 .onEnded { _ in
-                    registerInteraction()
                     if isPushToMutePressed {
                         isPushToMutePressed = false
                         CompanionHaptics.tap()
@@ -394,19 +344,9 @@ public struct DeckModeView: View {
         .accessibilityLabel("Hold to mute microphone")
     }
 
-    private func registerInteraction() {
-        lastInteraction = Date()
-        if isDimmed {
-            withAnimation(.easeOut(duration: 0.2)) {
-                isDimmed = false
-            }
-        }
-    }
-
     private func updateVolumeMonitor() {
         if configuration.volumeButtonSaveEnabled {
             volumeMonitor.start {
-                registerInteraction()
                 CompanionHaptics.tap()
                 onSaveReplay()
             }
@@ -452,7 +392,6 @@ private struct DeckCustomizeSheet: View {
         NavigationStack {
             List {
                 Section("Deck Features") {
-                    Toggle("OLED Auto-Dim (30s idle)", isOn: $draft.oledAutoDimEnabled)
                     Toggle("Volume Button Saves Replay", isOn: $draft.volumeButtonSaveEnabled)
                 }
 
