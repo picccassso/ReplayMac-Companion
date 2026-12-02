@@ -2,6 +2,7 @@ import Foundation
 
 public enum DeckTileId: String, Codable, Sendable, CaseIterable, Identifiable {
     case saveReplay
+    case takeScreenshot
     case saveExtendedReplay
     case replayBuffer
     case session
@@ -15,6 +16,7 @@ public enum DeckTileId: String, Codable, Sendable, CaseIterable, Identifiable {
     public var displayName: String {
         switch self {
         case .saveReplay: return "Save Replay"
+        case .takeScreenshot: return "Take Screenshot"
         case .saveExtendedReplay: return "Save Extended Replay"
         case .replayBuffer: return "Start / Stop Buffer"
         case .session: return "Session Recording"
@@ -28,6 +30,7 @@ public enum DeckTileId: String, Codable, Sendable, CaseIterable, Identifiable {
     public var systemImage: String {
         switch self {
         case .saveReplay: return "arrow.down.to.line.compact"
+        case .takeScreenshot: return "camera.viewfinder"
         case .saveExtendedReplay: return "clock.arrow.circlepath"
         case .replayBuffer: return "play.fill"
         case .session: return "record.circle"

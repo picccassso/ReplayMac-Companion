@@ -31,6 +31,8 @@ public func clipKindTitle(_ kind: String) -> String {
         return "Session"
     case "extended", "extended replay":
         return "Extended Replay"
+    case "screenshot":
+        return "Screenshot"
     default:
         return kind.prefix(1).uppercased() + kind.dropFirst()
     }
@@ -89,7 +91,7 @@ public struct RecentClipItem: View {
                             .frame(width: 96, height: 54)
                             .clipped()
                     } else {
-                        Image(systemName: "film")
+                        Image(systemName: clip.isScreenshot ? "photo" : "film")
                             .font(.system(size: 22))
                             .foregroundColor(AppColors.textTertiary)
                     }

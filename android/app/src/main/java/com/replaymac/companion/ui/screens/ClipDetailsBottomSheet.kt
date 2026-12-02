@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -152,17 +153,21 @@ fun ClipDetailsBottomSheet(
         val ready = mediaState as? ClipMediaState.Ready
         if (ready != null) {
             pendingTransfer = null
+            val resolvedFilename = ready.filename.ifBlank { clip.filename }
+            val resolvedMimeType = ready.mimeType.ifBlank {
+                if (clip.isScreenshot) "image/png" else "video/mp4"
+            }
             scope.launch {
                 downloadProgress = 0f
                 val downloaded = ClipMediaDownloader.downloadToCache(
                     context = context,
                     url = ready.url,
-                    filename = ready.filename.ifBlank { clip.filename },
+                    filename = resolvedFilename,
                     onProgress = { progress -> downloadProgress = progress }
                 )
                 downloaded.onSuccess { file ->
                     if (mode == PendingTransferMode.SAVE_GALLERY) {
-                        ClipMediaDownloader.saveToGallery(context, file, ready.filename.ifBlank { clip.filename }, ready.mimeType)
+                        ClipMediaDownloader.saveToGallery(context, file, resolvedFilename, resolvedMimeType)
                             .onSuccess {
                                 onPostFeedback("success", "Saved to Gallery", clip.filename)
                             }
@@ -170,7 +175,7 @@ fun ClipDetailsBottomSheet(
                                 transferError = err.message ?: "Failed to save to Gallery"
                             }
                     } else {
-                        ClipMediaDownloader.shareClip(context, file, ready.mimeType)
+                        ClipMediaDownloader.shareClip(context, file, resolvedMimeType)
                     }
                 }.onFailure { err ->
                     transferError = err.message ?: "Download failed"
@@ -247,6 +252,7 @@ fun ClipDetailsBottomSheet(
                         }
                     )
                     MediaTransferRow(
+                        isScreenshot = clip.isScreenshot,
                         downloadProgress = downloadProgress,
                         transferError = transferError,
                         isRequesting = mediaState is ClipMediaState.Loading && !isPlayingVideo,
@@ -316,6 +322,7 @@ fun ClipDetailsBottomSheet(
                 )
 
                 MediaTransferRow(
+                    isScreenshot = clip.isScreenshot,
                     downloadProgress = downloadProgress,
                     transferError = transferError,
                     isRequesting = mediaState is ClipMediaState.Loading && !isPlayingVideo,
@@ -355,6 +362,7 @@ fun ClipDetailsBottomSheet(
     if (showRenameDialog) {
         RenameClipDialog(
             currentName = clip.filename.substringBeforeLast("."),
+            isScreenshot = clip.isScreenshot,
             onConfirm = { newName ->
                 showRenameDialog = false
                 onRenameClip(clip.id, newName)
@@ -366,7 +374,7 @@ fun ClipDetailsBottomSheet(
     if (showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text("Delete this clip?") },
+            title = { Text(if (clip.isScreenshot) "Delete this screenshot?" else "Delete this clip?") },
             text = { Text("\u201c${clip.filename}\u201d will be moved to the Trash on your Mac.") },
             confirmButton = {
                 TextButton(
@@ -413,7 +421,7 @@ private fun ClipMediaArea(
             contentAlignment = Alignment.Center
         ) {
             when {
-                isPlayingVideo && mediaState is ClipMediaState.Ready -> {
+                !clip.isScreenshot && isPlayingVideo && mediaState is ClipMediaState.Ready -> {
                     ClipVideoPlayer(
                         videoUrl = mediaState.url,
                         modifier = Modifier.fillMaxSize()
@@ -429,40 +437,42 @@ private fun ClipMediaArea(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Movie,
+                            imageVector = if (clip.isScreenshot) Icons.Rounded.Image else Icons.Rounded.Movie,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.35f),
                             modifier = Modifier.size(44.dp)
                         )
                     }
 
-                    if (isPlayingVideo && mediaState is ClipMediaState.Loading) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.45f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(34.dp),
-                                color = AppTheme.palette.accent,
-                                strokeWidth = 2.5.dp
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .glassPressable(onClick = onPlayRequested, shape = CircleShape)
-                                .background(Color.Black.copy(alpha = 0.65f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play clip",
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp)
-                            )
+                    if (!clip.isScreenshot) {
+                        if (isPlayingVideo && mediaState is ClipMediaState.Loading) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(34.dp),
+                                    color = AppTheme.palette.accent,
+                                    strokeWidth = 2.5.dp
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .glassPressable(onClick = onPlayRequested, shape = CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.65f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Play clip",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -471,7 +481,11 @@ private fun ClipMediaArea(
 
         if (demoPlayMessage || isDemo && mediaState is ClipMediaState.Error) {
             Text(
-                text = "Demo mode: video streaming and downloading require a live Mac connection.",
+                text = if (clip.isScreenshot) {
+                    "Downloading and sharing screenshots requires a live connection to ReplayCap on your Mac."
+                } else {
+                    "Demo mode: video streaming and downloading require a live Mac connection."
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = AppColors.Warning
             )
@@ -487,6 +501,7 @@ private fun ClipMediaArea(
 
 @Composable
 private fun MediaTransferRow(
+    isScreenshot: Boolean,
     downloadProgress: Float?,
     transferError: String?,
     isRequesting: Boolean,
@@ -499,7 +514,10 @@ private fun MediaTransferRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             GlassButton(
-                text = if (downloadProgress != null) "Saving…" else "Save to Gallery",
+                text = when {
+                    downloadProgress != null -> if (isScreenshot) "Downloading PNG…" else "Saving…"
+                    else -> "Save to Gallery"
+                },
                 icon = Icons.Rounded.Download,
                 enabled = downloadProgress == null && !isRequesting,
                 onClick = onSaveToGallery,
@@ -567,14 +585,20 @@ private fun ClipInfoHeader(
 
         GlassIconButton(
             icon = if (clip.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-            contentDescription = if (clip.isFavorite) "Remove from favourites" else "Favourite clip",
+            contentDescription = if (clip.isFavorite) {
+                "Remove from favourites"
+            } else if (clip.isScreenshot) {
+                "Favourite screenshot"
+            } else {
+                "Favourite clip"
+            },
             tint = if (clip.isFavorite) AppColors.Warning else AppColors.TextSecondary,
             selected = false,
             onClick = onToggleFavorite
         )
         GlassIconButton(
             icon = Icons.Rounded.Edit,
-            contentDescription = "Rename clip",
+            contentDescription = if (clip.isScreenshot) "Rename screenshot" else "Rename clip",
             tint = AppColors.TextSecondary,
             onClick = onRenameRequested
         )
@@ -687,7 +711,7 @@ private fun ClipMetadataSection(
                     value = noteDraft,
                     onValueChange = { noteDraft = it },
                     label = "Note",
-                    placeholder = "Add a note about this clip…",
+                    placeholder = if (clip.isScreenshot) "Add a note about this screenshot…" else "Add a note about this clip…",
                     modifier = Modifier.weight(1f)
                 )
                 AccentButton(
@@ -704,6 +728,7 @@ private fun ClipMetadataSection(
 @Composable
 private fun RenameClipDialog(
     currentName: String,
+    isScreenshot: Boolean = false,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -718,7 +743,7 @@ private fun RenameClipDialog(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Rename Clip",
+                text = if (isScreenshot) "Rename Screenshot" else "Rename Clip",
                 style = MaterialTheme.typography.titleLarge,
                 color = AppColors.TextPrimary
             )
@@ -726,7 +751,7 @@ private fun RenameClipDialog(
                 value = nameInput,
                 onValueChange = { nameInput = it },
                 label = "Filename",
-                placeholder = "Enter clip name"
+                placeholder = if (isScreenshot) "Enter screenshot name" else "Enter clip name"
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -776,15 +801,17 @@ private fun ClipActions(
                 },
                 modifier = Modifier.weight(1f)
             )
-            GlassButton(
-                text = "Trim on Mac",
-                icon = Icons.Rounded.ContentCut,
-                onClick = {
-                    onTrimClip(clip.id)
-                    onDismiss()
-                },
-                modifier = Modifier.weight(1f)
-            )
+            if (!clip.isScreenshot) {
+                GlassButton(
+                    text = "Trim on Mac",
+                    icon = Icons.Rounded.ContentCut,
+                    onClick = {
+                        onTrimClip(clip.id)
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -3,6 +3,7 @@ package com.replaymac.companion.data.network
 import android.content.Context
 import android.os.Build
 import com.replaymac.companion.BuildConfig
+import com.replaymac.companion.data.model.CompanionActions
 import com.replaymac.companion.data.model.CompanionClientMessage
 import com.replaymac.companion.data.model.CompanionServerEvent
 import com.replaymac.companion.data.model.ConnectionState
@@ -47,8 +48,9 @@ object OneShotCommandSender {
             val state = activeRepository.connectionState.value
             if (state is ConnectionState.Connected) {
                 when (actionName) {
-                    "saveReplay" -> activeRepository.saveReplay()
-                    "toggleMicrophone" -> activeRepository.toggleMicrophone()
+                    CompanionActions.SAVE_REPLAY -> activeRepository.saveReplay()
+                    CompanionActions.TAKE_SCREENSHOT -> activeRepository.takeScreenshot()
+                    CompanionActions.TOGGLE_MICROPHONE -> activeRepository.toggleMicrophone()
                     else -> return OneShotResult.Failed("Unsupported action")
                 }
                 return OneShotResult.Sent(state.serverName)

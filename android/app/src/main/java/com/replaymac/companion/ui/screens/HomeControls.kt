@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
  * The actions on the Home grid, in the desktop Home page's order.
  * Visibility respects ReplayMac's Customise Features flags.
  */
-enum class HomeControl { SaveReplay, SaveExtendedReplay, ReplayBuffer, Session, Microphone, SystemAudio, Camera }
+enum class HomeControl { SaveReplay, TakeScreenshot, SaveExtendedReplay, ReplayBuffer, Session, Microphone, SystemAudio, Camera }
 
 data class ControlTileSpec(
     val control: HomeControl,
@@ -89,6 +89,7 @@ object HomeControlLabels {
 
     fun tileFor(control: HomeControl, snapshot: CompanionStateSnapshot): ControlTileSpec? = when (control) {
         HomeControl.SaveReplay -> saveReplay(snapshot)
+        HomeControl.TakeScreenshot -> if (snapshot.isScreenshotAvailable) takeScreenshot() else null
         HomeControl.SaveExtendedReplay -> if (snapshot.isExtendedReplayAvailable) saveExtendedReplay(snapshot) else null
         HomeControl.ReplayBuffer -> replayBuffer(snapshot)
         HomeControl.Session -> if (snapshot.isSessionRecordingAvailable) session(snapshot) else null
@@ -112,6 +113,15 @@ object HomeControlLabels {
         isEnabled = snapshot.canSaveQuickReplay,
         isLoading = snapshot.isSaveInProgress,
         compactTitle = "Save ${snapshot.bufferDurationSeconds}s"
+    )
+
+    private fun takeScreenshot() = ControlTileSpec(
+        control = HomeControl.TakeScreenshot,
+        title = "Take Screenshot",
+        subtitle = "Current screen",
+        tone = TileTone.Normal,
+        isEnabled = true,
+        compactTitle = "Screenshot"
     )
 
     private fun saveExtendedReplay(snapshot: CompanionStateSnapshot) = ControlTileSpec(

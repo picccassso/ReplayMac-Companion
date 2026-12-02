@@ -100,6 +100,7 @@ class DemoCompanionSession(
 
     override fun sendAction(actionName: String): Boolean = when (actionName) {
         CompanionActions.SAVE_REPLAY -> save { it.saveReplay() }
+        CompanionActions.TAKE_SCREENSHOT -> takeScreenshot()
         CompanionActions.SAVE_EXTENDED_REPLAY -> save { it.saveExtendedReplay() }
         CompanionActions.TOGGLE_BUFFER -> mutate { it.toggleBuffer() }
         CompanionActions.TOGGLE_SESSION -> mutate { it.toggleSession(clock()) }
@@ -153,7 +154,7 @@ class DemoCompanionSession(
             val current = state ?: return false
             current.clip(clipId)
         }
-        val image = clip?.let { thumbnailRenderer.render(it.id) }
+        val image = clip?.let { thumbnailRenderer.render(it.id, it.isScreenshot) }
         _events.tryEmit(CompanionServerEvent.Thumbnail(clipId, image))
         return true
     }
@@ -173,13 +174,16 @@ class DemoCompanionSession(
     override fun renameClip(clipId: String, newName: String) = mutate { it.renameClip(clipId, newName) }
 
     override fun requestClipMedia(clipId: String): Boolean {
-        val exists = synchronized(lock) { state?.clip(clipId) != null }
-        if (!exists) return false
+        val clip = synchronized(lock) { state?.clip(clipId) } ?: return false
         _events.tryEmit(
             CompanionServerEvent.ClipMedia(
                 CompanionClipMediaResponse(
                     clipId = clipId,
-                    error = "Video streaming requires a live Mac connection."
+                    error = if (clip.isScreenshot) {
+                        "Downloading and sharing screenshots requires a live connection to ReplayCap on your Mac."
+                    } else {
+                        "Video streaming requires a live Mac connection."
+                    }
                 )
             )
         )
@@ -196,6 +200,23 @@ class DemoCompanionSession(
 
     /** Demo only: re-themes the pretend Mac, which then sends its new look like a real one would. */
     fun selectAtmosphere(id: String) = mutate { it.selectAtmosphere(id) }
+
+    private fun takeScreenshot(): Boolean = synchronized(lock) {
+        val before = state ?: return false
+        val after = before.takeScreenshot(clock())
+        state = after
+        publish(after)
+        after.recentClips.firstOrNull()?.let { created ->
+            _events.tryEmit(
+                CompanionServerEvent.ActionFeedback(
+                    kind = "success",
+                    title = "Screenshot Saved",
+                    message = created.filename
+                )
+            )
+        }
+        true
+    }
 
     /** Applies a rule, telling the app if the snapshot changed. False while the demo is stopped. */
     private fun mutate(rule: (DemoCompanionState) -> DemoCompanionState): Boolean = synchronized(lock) {

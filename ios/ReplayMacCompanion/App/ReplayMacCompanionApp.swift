@@ -43,6 +43,9 @@ struct ReplayCapCompanionApp: App {
                         onSaveReplayDuration: { seconds in
                             viewModel.saveReplayDuration(seconds)
                         },
+                        onTakeScreenshot: {
+                            viewModel.takeScreenshot()
+                        },
                         onSaveExtendedReplay: {
                             viewModel.saveExtendedReplay()
                         },
@@ -278,6 +281,9 @@ struct ReplayCapCompanionApp: App {
                     },
                     onSaveReplay: {
                         viewModel.saveReplay()
+                    },
+                    onTakeScreenshot: {
+                        viewModel.takeScreenshot()
                     },
                     onSaveExtendedReplay: {
                         viewModel.saveExtendedReplay()

@@ -16,6 +16,20 @@ public struct SaveReplayIntent: AppIntent {
 }
 
 @available(iOS 16.0, *)
+public struct TakeScreenshotIntent: AppIntent {
+    public static let title: LocalizedStringResource = "Take Screenshot"
+    public static let description = IntentDescription("Captures a screenshot of the current screen on your Mac with ReplayCap.")
+    public static let openAppWhenRun: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let serverName = try await OneShotCommandRunner().sendAction(CompanionActions.takeScreenshot)
+        return .result(dialog: "Took screenshot on \(serverName).")
+    }
+}
+
+@available(iOS 16.0, *)
 public struct ToggleMicMuteIntent: AppIntent {
     public static let title: LocalizedStringResource = "Toggle Microphone Mute"
     public static let description = IntentDescription("Mutes or unmutes your microphone in ReplayCap on your Mac.")
@@ -68,6 +82,15 @@ public struct ReplayCapAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Save Replay",
             systemImageName: "arrow.down.to.line.compact"
+        )
+        AppShortcut(
+            intent: TakeScreenshotIntent(),
+            phrases: [
+                "Take screenshot in \(.applicationName)",
+                "Capture screenshot with \(.applicationName)"
+            ],
+            shortTitle: "Take Screenshot",
+            systemImageName: "camera.viewfinder"
         )
         AppShortcut(
             intent: ToggleMicMuteIntent(),

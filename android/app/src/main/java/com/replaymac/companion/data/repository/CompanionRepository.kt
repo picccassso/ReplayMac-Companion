@@ -442,6 +442,10 @@ class CompanionRepository(
         activeLink.sendAction(CompanionActions.SAVE_REPLAY)
     }
 
+    fun takeScreenshot() {
+        activeLink.sendAction(CompanionActions.TAKE_SCREENSHOT)
+    }
+
     fun saveReplayDuration(durationSeconds: Int) {
         activeLink.saveReplayDuration(durationSeconds)
     }
@@ -637,15 +641,16 @@ class CompanionRepository(
             is CompanionServerEvent.ClipMedia -> {
                 val resp = event.response
                 val connectedHost = (wsClient.connectionState.value as? ConnectionState.Connected)?.host
+                val isScreenshot = _snapshot.value.recentClips.firstOrNull { it.id == resp.clipId }?.isScreenshot == true
                 val nextState = when {
                     !resp.error.isNullOrBlank() -> ClipMediaState.Error(resp.error)
                     resp.httpPort <= 0 || resp.token.isNullOrBlank() || connectedHost.isNullOrBlank() ->
                         ClipMediaState.Error("Clip media unavailable.")
                     else -> ClipMediaState.Ready(
                         url = CompanionMediaUrl.build(connectedHost, resp.httpPort, resp.clipId, resp.token),
-                        filename = resp.filename ?: "clip.mp4",
+                        filename = resp.filename ?: if (isScreenshot) "screenshot.png" else "clip.mp4",
                         fileSize = resp.fileSize,
-                        mimeType = resp.mimeType ?: "video/mp4"
+                        mimeType = resp.mimeType ?: if (isScreenshot) "image/png" else "video/mp4"
                     )
                 }
                 _clipMediaStates.update { it + (resp.clipId to nextState) }

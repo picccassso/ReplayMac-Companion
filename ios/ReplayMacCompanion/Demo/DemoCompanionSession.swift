@@ -112,6 +112,17 @@ public final class DemoCompanionSession: CompanionLink, @unchecked Sendable {
         switch actionName {
         case CompanionActions.saveReplay:
             return save { $0.saveReplay() }
+        case CompanionActions.takeScreenshot:
+            var created: CompanionClipSummary?
+            let sent = update { created = $0.takeScreenshot(now: at) }
+            if sent, let created {
+                eventsSubject.send(.actionFeedback(CompanionActionFeedbackMessage(
+                    kind: "success",
+                    title: "Screenshot Saved",
+                    message: created.filename
+                )))
+            }
+            return sent
         case CompanionActions.saveExtendedReplay:
             return save { $0.saveExtendedReplay() }
         case CompanionActions.toggleBuffer:

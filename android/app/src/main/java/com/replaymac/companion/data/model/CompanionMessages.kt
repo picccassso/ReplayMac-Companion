@@ -206,6 +206,7 @@ object CompanionProtocol {
 
 object CompanionActions {
     const val SAVE_REPLAY = "saveReplay"
+    const val TAKE_SCREENSHOT = "takeScreenshot"
     const val SAVE_EXTENDED_REPLAY = "saveExtendedReplay"
     const val TOGGLE_BUFFER = "toggleBuffer"
     const val TOGGLE_SESSION = "toggleSession"
@@ -254,7 +255,7 @@ data class CompanionAuthChallenge(
 data class CompanionClipSummary(
     val id: String,
     val filename: String,
-    val kind: String = "replay", // "replay", "session", "extended"
+    val kind: String = "replay", // "replay", "session", "extended", "screenshot"
     val savedAt: Double = 0.0,
     val duration: Double? = null,
     val fileSize: Long? = null,
@@ -262,7 +263,10 @@ data class CompanionClipSummary(
     val isFavorite: Boolean = false,
     val tags: List<String> = emptyList(),
     val note: String = ""
-)
+) {
+    val isScreenshot: Boolean
+        get() = kind.trim().equals("screenshot", ignoreCase = true)
+}
 
 @Serializable
 data class CompanionAudioApp(
@@ -324,6 +328,8 @@ data class CompanionStateSnapshot(
      * only shown when this is true. Absent from older Macs; read as false.
      */
     val isCameraOverlayAvailable: Boolean = false,
+    /** Whether Screenshot capture is available on the connected Mac. Absent from older builds; read as false. */
+    val isScreenshotAvailable: Boolean = false,
     val isExtendedReplayAvailable: Boolean = true,
     val isSessionRecordingAvailable: Boolean = true,
     val isAudioMixingAvailable: Boolean = true,

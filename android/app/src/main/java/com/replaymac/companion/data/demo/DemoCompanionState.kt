@@ -156,6 +156,15 @@ data class DemoCompanionState(
     fun saveExtendedReplay(): DemoCompanionState =
         startSave(DemoClipKind.EXTENDED_REPLAY, toSnapshot().canSaveExtendedReplay)
 
+    /** Captures a screenshot immediately and prepends it to [recentClips]. */
+    fun takeScreenshot(now: Long): DemoCompanionState = addingClip(
+        kind = DemoClipKind.SCREENSHOT.wireName,
+        filename = DemoClips.filename(DemoClipKind.SCREENSHOT, now, zone),
+        duration = null,
+        fileSize = DemoClips.SCREENSHOT_FILE_SIZE,
+        now = now
+    )
+
     private fun startSave(
         kind: DemoClipKind,
         canSave: Boolean,
@@ -245,6 +254,7 @@ data class DemoCompanionState(
     /** Stands in for saving a trim in ReplayCap's editor: a new clip, half as long, at the top. */
     fun trimClip(clipId: String, now: Long): DemoCompanionState {
         val original = clip(clipId) ?: return this
+        if (original.isScreenshot) return this
         val duration = max(1L, Math.round((original.duration ?: 0.0) / 2)).toDouble()
         return addingClip(
             kind = original.kind,
@@ -293,9 +303,11 @@ data class DemoCompanionState(
     }
 
     fun renameClip(clipId: String, newName: String): DemoCompanionState {
+        val target = clip(clipId) ?: return this
         val sanitized = newName.trim().replace("/", "-").replace(":", "-")
-        if (sanitized.isEmpty() || clip(clipId) == null) return this
-        val finalName = if (sanitized.endsWith(".mp4", ignoreCase = true)) sanitized else "$sanitized.mp4"
+        if (sanitized.isEmpty()) return this
+        val ext = if (target.isScreenshot) ".png" else ".mp4"
+        val finalName = if (sanitized.endsWith(ext, ignoreCase = true)) sanitized else "$sanitized$ext"
         return copy(
             recentClips = recentClips.map {
                 if (it.id == clipId) it.copy(filename = finalName) else it
@@ -314,7 +326,7 @@ data class DemoCompanionState(
     )
 
     /** Newest first, keeping only the latest [MAX_RECENT_CLIPS] like ReplayMac's recent list. */
-    private fun addingClip(kind: String, filename: String, duration: Double, fileSize: Long, now: Long): DemoCompanionState {
+    private fun addingClip(kind: String, filename: String, duration: Double?, fileSize: Long, now: Long): DemoCompanionState {
         val clip = CompanionClipSummary(
             id = "demo-clip-$nextClipNumber",
             filename = filename,
@@ -364,8 +376,9 @@ data class DemoCompanionState(
         systemAudioVolume = systemAudioVolume,
         perAppAudioEnabled = false,
         isCameraOverlayEnabled = isCameraOverlayEnabled,
-        // The demo Mac has Camera Overlay switched on, so the tile is there to try.
+        // The demo Mac has Camera Overlay and Screenshot switched on, so both tiles are there to try.
         isCameraOverlayAvailable = true,
+        isScreenshotAvailable = true,
         isExtendedReplayAvailable = true,
         isSessionRecordingAvailable = true,
         isAudioMixingAvailable = true,

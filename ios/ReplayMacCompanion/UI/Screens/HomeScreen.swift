@@ -13,6 +13,7 @@ public struct HomeScreen: View {
     public var onDisconnect: () -> Void
     public var onSaveReplay: () -> Void
     public var onSaveReplayDuration: (Int) -> Void
+    public var onTakeScreenshot: () -> Void
     public var onSaveExtendedReplay: () -> Void
     public var onToggleBuffer: () -> Void
     public var onToggleSession: () -> Void
@@ -37,6 +38,7 @@ public struct HomeScreen: View {
         onDisconnect: @escaping () -> Void,
         onSaveReplay: @escaping () -> Void,
         onSaveReplayDuration: @escaping (Int) -> Void = { _ in },
+        onTakeScreenshot: @escaping () -> Void = {},
         onSaveExtendedReplay: @escaping () -> Void,
         onToggleBuffer: @escaping () -> Void,
         onToggleSession: @escaping () -> Void,
@@ -60,6 +62,7 @@ public struct HomeScreen: View {
         self.onDisconnect = onDisconnect
         self.onSaveReplay = onSaveReplay
         self.onSaveReplayDuration = onSaveReplayDuration
+        self.onTakeScreenshot = onTakeScreenshot
         self.onSaveExtendedReplay = onSaveExtendedReplay
         self.onToggleBuffer = onToggleBuffer
         self.onToggleSession = onToggleSession
@@ -91,6 +94,8 @@ public struct HomeScreen: View {
         switch control {
         case .saveReplay:
             onSaveReplay()
+        case .takeScreenshot:
+            onTakeScreenshot()
         case .saveExtendedReplay:
             onSaveExtendedReplay()
         case .replayBuffer:
@@ -642,7 +647,7 @@ private struct SessionClipsSection: View {
 
             if recentClips.isEmpty {
                 GlassCard(cornerRadius: AppRadii.medium, tint: AppColors.surfaceGlassSubtle) {
-                    Text("Clips you save appear here until you quit ReplayCap.")
+                    Text("Clips and screenshots you save appear here until you quit ReplayCap.")
                         .font(.system(size: 13))
                         .foregroundColor(AppColors.textSecondary)
                         .padding(16)

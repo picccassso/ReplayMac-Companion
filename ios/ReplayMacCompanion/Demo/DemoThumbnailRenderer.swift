@@ -19,7 +19,8 @@ public enum DemoThumbnailRenderer {
             }
 
             let config = UIImage.SymbolConfiguration(pointSize: 44, weight: .regular)
-            if let glyph = UIImage(systemName: "play.circle.fill", withConfiguration: config)?
+            let symbolName = clip.isScreenshot ? "camera.viewfinder" : "play.circle.fill"
+            if let glyph = UIImage(systemName: symbolName, withConfiguration: config)?
                 .withTintColor(UIColor.white.withAlphaComponent(0.85), renderingMode: .alwaysOriginal) {
                 let origin = CGPoint(x: (size.width - glyph.size.width) / 2, y: (size.height - glyph.size.height) / 2)
                 glyph.draw(at: origin)

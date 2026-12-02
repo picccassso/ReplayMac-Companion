@@ -30,7 +30,10 @@ class DeckCustomizationStoreTest {
         store.setVolumeButtonSave(true)
 
         val reloaded = DeckCustomizationStore(prefs).load()
-        assertEquals(HomeControl.Microphone, reloaded.tileOrder[2])
+        assertEquals(
+            HomeControl.entries.indexOf(HomeControl.Microphone) - 2,
+            reloaded.tileOrder.indexOf(HomeControl.Microphone)
+        )
         assertFalse(reloaded.isTileVisible(HomeControl.Session))
         assertTrue(reloaded.volumeButtonSaveEnabled)
 
@@ -50,8 +53,28 @@ class DeckCustomizationStoreTest {
 
         val loaded = DeckCustomizationStore(prefs).load()
         assertEquals(HomeControl.Microphone, loaded.tileOrder.first())
+        assertTrue(loaded.tileOrder.contains(HomeControl.TakeScreenshot))
+        assertTrue(loaded.isTileVisible(HomeControl.TakeScreenshot))
         assertFalse(loaded.isTileVisible(HomeControl.Camera))
         assertTrue(loaded.volumeButtonSaveEnabled)
+    }
+
+    @Test
+    fun takeScreenshotDefaultsAfterSaveReplayAndAppendsOnLegacyJson() {
+        val defaultOrder = DeckConfig().tileOrder
+        assertEquals(HomeControl.SaveReplay, defaultOrder[0])
+        assertEquals(HomeControl.TakeScreenshot, defaultOrder[1])
+
+        val prefs = FakeSharedPreferences()
+        prefs.edit().putString(
+            DeckCustomizationStore.KEY_DECK_CONFIG,
+            """{"tileOrder":["SaveReplay","SaveExtendedReplay","ReplayBuffer","Session","Microphone","SystemAudio","Camera"],"hiddenTiles":[]}"""
+        ).apply()
+
+        val loaded = DeckCustomizationStore(prefs).load()
+        assertEquals(HomeControl.entries.size, loaded.tileOrder.size)
+        assertEquals(HomeControl.TakeScreenshot, loaded.tileOrder.last())
+        assertTrue(loaded.isTileVisible(HomeControl.TakeScreenshot))
     }
 
     @Test

@@ -281,6 +281,7 @@ public enum CompanionActions {
     public static let toggleCamera = "toggleCamera"
     public static let toggleCursor = "toggleCursor"
     public static let toggleAutoRecordGames = "toggleAutoRecordGames"
+    public static let takeScreenshot = "takeScreenshot"
 }
 
 // MARK: - Server Response Models
@@ -367,6 +368,10 @@ public struct CompanionClipSummary: Codable, Sendable, Identifiable, Equatable {
     public let isFavorite: Bool
     public let tags: [String]
     public let note: String
+
+    public var isScreenshot: Bool {
+        kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "screenshot"
+    }
 
     public init(
         id: String,
@@ -543,6 +548,9 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
     /// The Mac ignores the camera toggle otherwise, so the camera control is
     /// only shown when this is true. Absent from older Macs; decodes as false.
     public let isCameraOverlayAvailable: Bool
+    /// Whether this ReplayCap build supports remote screenshot capture.
+    /// Absent from older Macs; decodes as false.
+    public let isScreenshotAvailable: Bool
     public let isExtendedReplayAvailable: Bool
     public let isSessionRecordingAvailable: Bool
     public let isAudioMixingAvailable: Bool
@@ -589,6 +597,7 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         perAppAudioEnabled: Bool = false,
         isCameraOverlayEnabled: Bool = false,
         isCameraOverlayAvailable: Bool = false,
+        isScreenshotAvailable: Bool = false,
         isExtendedReplayAvailable: Bool = true,
         isSessionRecordingAvailable: Bool = true,
         isAudioMixingAvailable: Bool = true,
@@ -633,6 +642,7 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         self.perAppAudioEnabled = perAppAudioEnabled
         self.isCameraOverlayEnabled = isCameraOverlayEnabled
         self.isCameraOverlayAvailable = isCameraOverlayAvailable
+        self.isScreenshotAvailable = isScreenshotAvailable
         self.isExtendedReplayAvailable = isExtendedReplayAvailable
         self.isSessionRecordingAvailable = isSessionRecordingAvailable
         self.isAudioMixingAvailable = isAudioMixingAvailable
@@ -776,6 +786,7 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
             perAppAudioEnabled: perAppAudioEnabled,
             isCameraOverlayEnabled: isCameraOverlayEnabled,
             isCameraOverlayAvailable: isCameraOverlayAvailable,
+            isScreenshotAvailable: isScreenshotAvailable,
             isExtendedReplayAvailable: isExtendedReplayAvailable,
             isSessionRecordingAvailable: isSessionRecordingAvailable,
             isAudioMixingAvailable: isAudioMixingAvailable,
@@ -803,7 +814,7 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         case longBufferEnabled, longBufferDurationSeconds, capturedDisplayName, isUsingFallbackDisplay
         case isMicrophoneEnabled, isMicrophoneMuted, isSystemAudioEnabled, isSystemAudioMuted
         case microphoneVolume, microphoneGain, microphoneGainMax, systemAudioVolume, perAppAudioEnabled
-        case isCameraOverlayEnabled, isCameraOverlayAvailable
+        case isCameraOverlayEnabled, isCameraOverlayAvailable, isScreenshotAvailable
         case isExtendedReplayAvailable, isSessionRecordingAvailable, isAudioMixingAvailable
         case isQuickSavePresetsAvailable, isCaptureProfilesAvailable
         case isAutoRecordGamesAvailable, autoRecordGamesEnabled, activeGameName
@@ -840,6 +851,7 @@ public struct CompanionStateSnapshot: Codable, Sendable, Equatable {
         self.perAppAudioEnabled = try container.decodeIfPresent(Bool.self, forKey: .perAppAudioEnabled) ?? false
         self.isCameraOverlayEnabled = try container.decodeIfPresent(Bool.self, forKey: .isCameraOverlayEnabled) ?? false
         self.isCameraOverlayAvailable = try container.decodeIfPresent(Bool.self, forKey: .isCameraOverlayAvailable) ?? false
+        self.isScreenshotAvailable = try container.decodeIfPresent(Bool.self, forKey: .isScreenshotAvailable) ?? false
         self.isExtendedReplayAvailable = try container.decodeIfPresent(Bool.self, forKey: .isExtendedReplayAvailable) ?? true
         self.isSessionRecordingAvailable = try container.decodeIfPresent(Bool.self, forKey: .isSessionRecordingAvailable) ?? true
         self.isAudioMixingAvailable = try container.decodeIfPresent(Bool.self, forKey: .isAudioMixingAvailable) ?? true

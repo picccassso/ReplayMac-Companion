@@ -3,6 +3,8 @@
     <string name="app_name">ReplayMac</string>
     <string name="shortcut_save_replay_short">Save Replay</string>
     <string name="shortcut_save_replay_long">Save a replay clip on your Mac</string>
+    <string name="shortcut_take_screenshot_short">Take Screenshot</string>
+    <string name="shortcut_take_screenshot_long">Capture a screenshot on your Mac</string>
     <string name="shortcut_connect_short">Connect</string>
     <string name="shortcut_connect_long">Connect to ReplayMac</string>
 </resources>

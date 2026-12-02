@@ -12,6 +12,17 @@
             android:targetClass="com.replaymac.companion.MainActivity" />
     </shortcut>
     <shortcut
+        android:shortcutId="take_screenshot"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_screenshot"
+        android:shortcutShortLabel="@string/shortcut_take_screenshot_short"
+        android:shortcutLongLabel="@string/shortcut_take_screenshot_long">
+        <intent
+            android:action="com.replaymac.companion.ACTION_TAKE_SCREENSHOT"
+            android:targetPackage="com.replaymac.companion"
+            android:targetClass="com.replaymac.companion.MainActivity" />
+    </shortcut>
+    <shortcut
         android:shortcutId="connect_mac"
         android:enabled="true"
         android:icon="@drawable/ic_qs_mute_mic"

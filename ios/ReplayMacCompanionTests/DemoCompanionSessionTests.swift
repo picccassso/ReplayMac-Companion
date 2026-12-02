@@ -222,4 +222,19 @@ final class DemoCompanionSessionTests: XCTestCase {
             return false
         })
     }
+
+    func testTakeScreenshotUpdatesSnapshotAndEmitsFeedback() {
+        session.start()
+        XCTAssertTrue(session.sendAction(CompanionActions.takeScreenshot))
+
+        let shot = lastSnapshot?.recentClips.first
+        XCTAssertEqual(shot?.kind, "screenshot")
+        XCTAssertTrue(shot?.filename.hasSuffix(".png") == true)
+        XCTAssertTrue(events.contains {
+            if case .actionFeedback(let feedback) = $0 {
+                return feedback.parsedKind == .success && feedback.title == "Screenshot Saved" && feedback.message == shot?.filename
+            }
+            return false
+        })
+    }
 }

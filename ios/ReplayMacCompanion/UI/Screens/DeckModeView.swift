@@ -9,6 +9,7 @@ public struct DeckModeView: View {
     public var configuration: DeckConfiguration
     public var onUpdateConfiguration: (DeckConfiguration) -> Void
     public var onSaveReplay: () -> Void
+    public var onTakeScreenshot: () -> Void
     public var onSaveExtendedReplay: () -> Void
     public var onToggleBuffer: () -> Void
     public var onToggleSession: () -> Void
@@ -28,6 +29,7 @@ public struct DeckModeView: View {
         configuration: DeckConfiguration,
         onUpdateConfiguration: @escaping (DeckConfiguration) -> Void,
         onSaveReplay: @escaping () -> Void,
+        onTakeScreenshot: @escaping () -> Void = {},
         onSaveExtendedReplay: @escaping () -> Void,
         onToggleBuffer: @escaping () -> Void,
         onToggleSession: @escaping () -> Void,
@@ -42,6 +44,7 @@ public struct DeckModeView: View {
         self.configuration = configuration
         self.onUpdateConfiguration = onUpdateConfiguration
         self.onSaveReplay = onSaveReplay
+        self.onTakeScreenshot = onTakeScreenshot
         self.onSaveExtendedReplay = onSaveExtendedReplay
         self.onToggleBuffer = onToggleBuffer
         self.onToggleSession = onToggleSession
@@ -56,6 +59,7 @@ public struct DeckModeView: View {
         configuration.orderedTiles.filter { tileId in
             guard configuration.isVisible(tileId) else { return false }
             switch tileId {
+            case .takeScreenshot: return snapshot.isScreenshotAvailable
             case .saveExtendedReplay: return snapshot.isExtendedReplayAvailable
             case .session: return snapshot.isSessionRecordingAvailable
             case .camera: return snapshot.isCameraOverlayAvailable
@@ -167,6 +171,17 @@ public struct DeckModeView: View {
                 isLoading: snapshot.isSaveInProgress,
                 minHeight: minHeight,
                 action: onSaveReplay
+            )
+        case .takeScreenshot:
+            deckButton(
+                title: "Screenshot",
+                subtitle: "Current screen",
+                icon: "camera.viewfinder",
+                tone: .normal,
+                enabled: true,
+                isLoading: false,
+                minHeight: minHeight,
+                action: onTakeScreenshot
             )
         case .saveExtendedReplay:
             deckButton(

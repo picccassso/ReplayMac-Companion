@@ -39,7 +39,9 @@ class DemoCompanionSessionTest {
             scope = backgroundScope,
             clock = { now + testScheduler.currentTime / 1_000 },
             zone = { ZoneOffset.UTC },
-            thumbnailRenderer = DemoThumbnailRenderer { clipId -> "jpeg-of-$clipId" }
+            thumbnailRenderer = DemoThumbnailRenderer { clipId, isScreenshot ->
+                if (isScreenshot) "shot-$clipId" else "jpeg-of-$clipId"
+            }
         )
         val events = mutableListOf<CompanionServerEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -198,5 +200,27 @@ class DemoCompanionSessionTest {
 
         assertEquals(before + 1, h.snapshots.size)
         assertTrue(h.latest.isSessionRecording)
+    }
+
+    @Test
+    fun takeScreenshotAddsPngClipEmitsFeedbackAndRendersScreenshotThumbnail() = runTest {
+        val h = harness()
+        h.session.start()
+
+        assertTrue(h.session.sendAction(CompanionActions.TAKE_SCREENSHOT))
+
+        val created = h.latest.recentClips.first()
+        assertTrue(created.isScreenshot)
+        assertTrue(created.filename.endsWith(".png"))
+        assertNull(created.duration)
+
+        val feedback = h.events.filterIsInstance<CompanionServerEvent.ActionFeedback>().single()
+        assertEquals("success", feedback.kind)
+        assertEquals("Screenshot Saved", feedback.title)
+        assertEquals(created.filename, feedback.message)
+
+        assertTrue(h.session.getThumbnail(created.id))
+        val thumb = h.events.filterIsInstance<CompanionServerEvent.Thumbnail>().last()
+        assertEquals(CompanionServerEvent.Thumbnail(created.id, "shot-${created.id}"), thumb)
     }
 }

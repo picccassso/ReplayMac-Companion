@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -110,6 +111,7 @@ fun HomeScreen(
     onToggleKeepScreenAwake: () -> Unit,
     onDisconnect: () -> Unit,
     onSaveReplay: () -> Unit,
+    onTakeScreenshot: () -> Unit = {},
     onSaveReplayDuration: (Int) -> Unit = {},
     onSaveExtendedReplay: () -> Unit,
     onToggleBuffer: () -> Unit,
@@ -139,6 +141,7 @@ fun HomeScreen(
     val onControl: (HomeControl) -> Unit = { control ->
         when (control) {
             HomeControl.SaveReplay -> onSaveReplay()
+            HomeControl.TakeScreenshot -> onTakeScreenshot()
             HomeControl.SaveExtendedReplay -> onSaveExtendedReplay()
             HomeControl.ReplayBuffer -> onToggleBuffer()
             HomeControl.Session -> onToggleSession()
@@ -721,6 +724,7 @@ private fun QuickSavePresetsDialog(
 /** Material equivalents of the desktop's SF Symbols for each action. */
 internal fun iconFor(control: HomeControl, snapshot: CompanionStateSnapshot): ImageVector = when (control) {
     HomeControl.SaveReplay -> Icons.Rounded.Download
+    HomeControl.TakeScreenshot -> Icons.Rounded.PhotoCamera
     HomeControl.SaveExtendedReplay -> Icons.Rounded.History
     HomeControl.ReplayBuffer -> if (snapshot.isRecording) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
     HomeControl.Session -> if (snapshot.isSessionRecording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord
@@ -763,7 +767,7 @@ private fun SessionClipsSection(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "Clips you save appear here until you quit ReplayMac.",
+                    text = "Clips and screenshots you save appear here until you quit ReplayMac.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.TextSecondary
                 )

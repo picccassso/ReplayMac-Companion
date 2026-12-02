@@ -211,6 +211,7 @@ class DemoCompanionStateTest {
         // Otherwise the demo would never show the camera tile.
         assertTrue(initial.toSnapshot().isCameraOverlayAvailable)
         assertTrue(initial.toggleCamera().toSnapshot().isCameraOverlayAvailable)
+        assertTrue(initial.toSnapshot().isScreenshotAvailable)
     }
 
     @Test
@@ -368,5 +369,28 @@ class DemoCompanionStateTest {
         assertEquals("topLeft", snap.cameraOverlayPosition)
         assertEquals("large", snap.cameraOverlaySize)
         assertTrue(snap.isMicrophoneMuted)
+    }
+
+    @Test
+    fun takeScreenshotPrependsPngClipPreservesExtensionOnRenameAndIgnoresTrim() {
+        val afterShot = initial.takeScreenshot(now)
+        val shot = afterShot.recentClips.first()
+
+        assertEquals("demo-clip-4", shot.id)
+        assertEquals("screenshot", shot.kind)
+        assertTrue(shot.isScreenshot)
+        assertEquals("Screenshot 2025-10-09 at 08.53.20.png", shot.filename)
+        assertNull(shot.duration)
+        assertEquals(2_400_000L, shot.fileSize)
+        assertTrue(shot.hasThumbnail)
+
+        val renamedWithoutExt = afterShot.renameClip(shot.id, "Victory Screen")
+        assertEquals("Victory Screen.png", renamedWithoutExt.clip(shot.id)!!.filename)
+
+        val renamedWithExt = afterShot.renameClip(shot.id, "Victory.PNG")
+        assertEquals("Victory.PNG", renamedWithExt.clip(shot.id)!!.filename)
+
+        val trimmed = afterShot.trimClip(shot.id, now + 5)
+        assertEquals(afterShot, trimmed)
     }
 }

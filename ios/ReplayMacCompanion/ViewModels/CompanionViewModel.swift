@@ -324,6 +324,10 @@ public final class CompanionViewModel: ObservableObject {
         repository.toggleAutoRecordGames()
     }
 
+    public func takeScreenshot() {
+        repository.takeScreenshot()
+    }
+
     public func selectClip(_ clip: CompanionClipSummary?) {
         selectedClip = clip
         repository.clearClipMediaResponse()

@@ -41,6 +41,24 @@ class HomeControlLabelsTest {
     }
 
     @Test
+    fun screenshotTileAppearsAfterSaveReplayOnlyWhenAvailable() {
+        assertTrue(HomeControlLabels.tiles(idle).none { it.control == HomeControl.TakeScreenshot })
+
+        val available = idle.copy(isScreenshotAvailable = true)
+        val controls = HomeControlLabels.tiles(available).map { it.control }
+        assertEquals(HomeControl.SaveReplay, controls[0])
+        assertEquals(HomeControl.TakeScreenshot, controls[1])
+
+        val tile = available.tile(HomeControl.TakeScreenshot)
+        assertEquals("Take Screenshot", tile.title)
+        assertEquals("Screenshot", tile.compactTitle)
+        assertEquals("Current screen", tile.subtitle)
+        assertEquals(TileTone.Normal, tile.tone)
+        assertTrue(tile.isEnabled)
+        assertFalse(tile.hasSecondaryAction)
+    }
+
+    @Test
     fun cameraTileIsHiddenUntilTheMacHasCameraOverlaySwitchedOn() {
         // The Mac ignores toggleCamera while the feature is off, even if the overlay flag says on.
         val unavailable = idle.copy(isCameraOverlayAvailable = false, isCameraOverlayEnabled = true)
@@ -194,6 +212,15 @@ class HomeControlLabelsTest {
 
         val full = bare.copy(kind = "replay", duration = 30.0, fileSize = 5L * 1024 * 1024)
         assertEquals("Replay · 00:30 · 5.0 MB", clipDetailLine(full))
+
+        val screenshot = CompanionClipSummary(
+            id = "s-1",
+            filename = "Screenshot 2026-10-08.png",
+            kind = "screenshot",
+            duration = null,
+            fileSize = 2L * 1024 * 1024
+        )
+        assertEquals("Screenshot · 2.0 MB", clipDetailLine(screenshot))
     }
 
     @Test

@@ -253,6 +253,10 @@ class CompanionViewModel(
         repository.saveReplay()
     }
 
+    fun takeScreenshot() {
+        repository.takeScreenshot()
+    }
+
     fun saveReplayDuration(durationSeconds: Int) {
         repository.saveReplayDuration(durationSeconds)
     }

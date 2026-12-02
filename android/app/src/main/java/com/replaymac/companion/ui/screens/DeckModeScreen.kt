@@ -86,6 +86,7 @@ fun DeckModeScreen(
     onDismissActionFeedback: () -> Unit,
     onExitDeckMode: () -> Unit,
     onSaveReplay: () -> Unit,
+    onTakeScreenshot: () -> Unit = {},
     onSaveReplayDuration: (Int) -> Unit,
     onSaveExtendedReplay: () -> Unit,
     onToggleBuffer: () -> Unit,
@@ -115,6 +116,7 @@ fun DeckModeScreen(
     val onControl: (HomeControl) -> Unit = { control ->
         when (control) {
             HomeControl.SaveReplay -> onSaveReplay()
+            HomeControl.TakeScreenshot -> onTakeScreenshot()
             HomeControl.SaveExtendedReplay -> onSaveExtendedReplay()
             HomeControl.ReplayBuffer -> onToggleBuffer()
             HomeControl.Session -> onToggleSession()
@@ -512,6 +514,7 @@ private fun DeckOptionSwitchRow(
 
 private fun deckControlLabel(control: HomeControl): String = when (control) {
     HomeControl.SaveReplay -> "Save Replay"
+    HomeControl.TakeScreenshot -> "Take Screenshot"
     HomeControl.SaveExtendedReplay -> "Save Extended Replay"
     HomeControl.ReplayBuffer -> "Start / Stop Buffer"
     HomeControl.Session -> "Record Session"

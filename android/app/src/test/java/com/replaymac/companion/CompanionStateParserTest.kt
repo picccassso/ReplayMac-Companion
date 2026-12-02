@@ -422,6 +422,7 @@ class CompanionStateParserTest {
         // Macs from before the camera overlay send neither camera field.
         assertFalse(snapshot.isCameraOverlayEnabled)
         assertFalse(snapshot.isCameraOverlayAvailable)
+        assertFalse(snapshot.isScreenshotAvailable)
         assertTrue(snapshot.audioApps.isEmpty())
         assertTrue(snapshot.displays.isEmpty())
         assertTrue(snapshot.profiles.isEmpty())
@@ -514,5 +515,46 @@ class CompanionStateParserTest {
         assertEquals(123456L, media.response.fileSize)
         assertEquals("video/mp4", media.response.mimeType)
         assertNull(media.response.error)
+    }
+
+    @Test
+    fun parsesScreenshotAvailabilityAndScreenshotClipSummary() {
+        val json = """
+            {
+                "type": "state_snapshot",
+                "isScreenshotAvailable": true,
+                "recentClips": [
+                    {
+                        "id": "shot-1",
+                        "filename": "Screenshot 2026-10-08 at 14.00.00.png",
+                        "kind": "screenshot",
+                        "savedAt": 1728392400.0,
+                        "duration": null,
+                        "fileSize": 2400000,
+                        "hasThumbnail": true
+                    },
+                    {
+                        "id": "clip-1",
+                        "filename": "Replay 2026-10-08 at 14.00.00.mp4",
+                        "kind": "replay",
+                        "duration": 30.0
+                    }
+                ]
+            }
+        """.trimIndent()
+
+        val event = CompanionProtocolParser.parse(json) as CompanionServerEvent.Snapshot
+        val snapshot = event.snapshot
+        assertTrue(snapshot.isScreenshotAvailable)
+        assertEquals(2, snapshot.recentClips.size)
+
+        val shot = snapshot.recentClips[0]
+        assertTrue(shot.isScreenshot)
+        assertNull(shot.duration)
+        assertEquals(2_400_000L, shot.fileSize)
+        assertTrue(shot.copy(kind = " Screenshot ").isScreenshot)
+
+        val replay = snapshot.recentClips[1]
+        assertFalse(replay.isScreenshot)
     }
 }

@@ -77,17 +77,32 @@ object ClipMediaDownloader {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver
-            val safeName = sanitizeFilename(filename)
+            val isImage = mimeType.startsWith("image/", ignoreCase = true)
+            val safeName = sanitizeFilename(filename, defaultName = if (isImage) "screenshot.png" else "clip.mp4")
             val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, safeName)
-                put(MediaStore.Video.Media.MIME_TYPE, mimeType)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ReplayMac")
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                if (isImage) {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ReplayMac")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                } else {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, safeName)
+                    put(MediaStore.Video.Media.MIME_TYPE, mimeType)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ReplayMac")
+                        put(MediaStore.Video.Media.IS_PENDING, 1)
+                    }
                 }
             }
 
-            val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            val collectionUri = if (isImage) {
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            } else {
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            }
+            val uri = resolver.insert(collectionUri, values)
                 ?: error("Couldn't create gallery entry")
 
             try {
@@ -99,7 +114,7 @@ object ClipMediaDownloader {
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val readyValues = ContentValues().apply {
-                        put(MediaStore.Video.Media.IS_PENDING, 0)
+                        put(if (isImage) MediaStore.Images.Media.IS_PENDING else MediaStore.Video.Media.IS_PENDING, 0)
                     }
                     resolver.update(uri, readyValues, null, null)
                 }
@@ -122,14 +137,15 @@ object ClipMediaDownloader {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(shareIntent, "Share clip").apply {
+        val title = if (mimeType.startsWith("image/", ignoreCase = true)) "Share screenshot" else "Share clip"
+        val chooser = Intent.createChooser(shareIntent, title).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
     }
 
-    private fun sanitizeFilename(name: String): String {
+    private fun sanitizeFilename(name: String, defaultName: String = "clip.mp4"): String {
         val cleaned = name.trim().replace(Regex("[/\\\\:*?\"<>|]"), "_")
-        return if (cleaned.isBlank()) "clip.mp4" else cleaned
+        return if (cleaned.isBlank()) defaultName else cleaned
     }
 }

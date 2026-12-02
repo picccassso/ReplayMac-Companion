@@ -626,6 +626,10 @@ public final class CompanionRepository: @unchecked Sendable {
         _ = activeLink.sendAction(CompanionActions.toggleAutoRecordGames)
     }
 
+    public func takeScreenshot() {
+        _ = activeLink.sendAction(CompanionActions.takeScreenshot)
+    }
+
     public func revealClip(_ clipId: String) {
         _ = activeLink.revealClip(clipId)
     }

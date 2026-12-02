@@ -83,7 +83,7 @@ ReplayMac keeps trusted devices in its `pairedCompanionDevices` default and thei
 | `apply_profile` | `profileId` | Apply a saved capture profile on the Mac. |
 | `ping` | | Keepalive. |
 
-Actions are `saveReplay`, `saveExtendedReplay`, `toggleBuffer`, `toggleSession`, `toggleMicrophone` and `toggleSystemAudio`. ReplayMac also accepts snake_case spellings.
+Actions are `saveReplay`, `saveExtendedReplay`, `takeScreenshot`, `toggleBuffer`, `toggleSession`, `toggleMicrophone`, `toggleSystemAudio`, `toggleCamera`, `toggleCursor` and `toggleAutoRecordGames`. ReplayMac also accepts snake_case spellings.
 
 ```json
 {"type":"hello","deviceId":"6F1C2A9E-…","deviceName":"Pixel 9 Pro","clientVersion":"1.0.0","protocolVersion":2}
@@ -147,10 +147,11 @@ The phone updates the names it shows from every `approved` response, which is ho
 | `audioApps` | Array | Running and muted Mac applications (`bundleId`, `name`, `isMuted`, `isRunning`) |
 | `displays` | Array | Available Mac displays (`id`, `name`, `isActive`, `isConnected`) |
 | `profiles` | Array | Saved capture profiles (`id`, `name`, `summary`, `isActive`) |
-| `recentClips` | Array | Clips saved this session (below) |
+| `recentClips` | Array | Clips and screenshots saved this session (below) |
+| `isScreenshotAvailable` | Bool | Whether this ReplayMac build supports `takeScreenshot` (defaults to `false` when absent) |
 | `theme` | Object? | The Mac's Appearance settings (below). Missing from ReplayMac builds before theming |
 
-Each clip has `id`, `filename`, `kind` (`replay`, `extended replay` or `session`), `savedAt` (Unix seconds), `duration`, `fileSize` and `hasThumbnail`. The phone asks for thumbnails of clips where `hasThumbnail` is true.
+Each item in `recentClips` has `id`, `filename`, `kind` (`replay`, `extended replay`, `session`, or `screenshot`), `savedAt` (Unix seconds), `duration` (`null` for screenshots), `fileSize` and `hasThumbnail`. The phone asks for thumbnails of items where `hasThumbnail` is true.
 
 The `theme` object lets the phone match the Mac's look. Every colour is `#RRGGBB` hex already resolved on the Mac, including the macOS system accent, so the phone needs no copy of the atmosphere list and a new atmosphere on the Mac works without an app update.
 

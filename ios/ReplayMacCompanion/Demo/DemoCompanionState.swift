@@ -5,13 +5,19 @@ public enum DemoClipKind: String, Sendable {
     case replay = "replay"
     case extendedReplay = "extended replay"
     case session = "session"
+    case screenshot = "screenshot"
 
     var filenameTitle: String {
         switch self {
         case .replay: return "Replay"
         case .extendedReplay: return "Extended Replay"
         case .session: return "Session"
+        case .screenshot: return "Screenshot"
         }
+    }
+
+    var fileExtension: String {
+        self == .screenshot ? "png" : "mp4"
     }
 }
 
@@ -128,6 +134,7 @@ public struct DemoCompanionState: Equatable, Sendable {
             perAppAudioEnabled: false,
             isCameraOverlayEnabled: isCameraOverlayEnabled,
             isCameraOverlayAvailable: true,
+            isScreenshotAvailable: true,
             isExtendedReplayAvailable: true,
             isSessionRecordingAvailable: true,
             isAudioMixingAvailable: true,
@@ -243,6 +250,21 @@ public struct DemoCompanionState: Equatable, Sendable {
         saveStatus = "idle"
     }
 
+    /// Captures a demo screenshot and prepends it to the session list.
+    @discardableResult
+    public mutating func takeScreenshot(now: Double) -> CompanionClipSummary {
+        let clip = Self.clip(
+            id: takeClipId(),
+            kind: .screenshot,
+            duration: nil,
+            fileSize: 2_400_000,
+            savedAt: now,
+            timeZone: timeZone
+        )
+        insert(clip)
+        return clip
+    }
+
     // MARK: - Audio
 
     public mutating func toggleMicrophone() {
@@ -331,7 +353,7 @@ public struct DemoCompanionState: Equatable, Sendable {
 
     /// Stands in for saving a trim in ReplayCap's editor: a shorter copy appears on top.
     public mutating func trimClip(_ clipId: String, now: Double) {
-        guard let clip = clips.first(where: { $0.id == clipId }) else { return }
+        guard let clip = clips.first(where: { $0.id == clipId }), !clip.isScreenshot else { return }
         let base = clip.filename.hasSuffix(".mp4") ? String(clip.filename.dropLast(4)) : clip.filename
         insert(CompanionClipSummary(
             id: takeClipId(),
@@ -395,9 +417,10 @@ public struct DemoCompanionState: Equatable, Sendable {
     public mutating func renameClip(clipId: String, newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let sanitized = trimmed.hasSuffix(".mp4") ? trimmed : "\(trimmed).mp4"
         clips = clips.map { clip in
             guard clip.id == clipId else { return clip }
+            let ext = clip.isScreenshot ? ".png" : ".mp4"
+            let sanitized = trimmed.lowercased().hasSuffix(ext) ? trimmed : "\(trimmed)\(ext)"
             return CompanionClipSummary(
                 id: clip.id,
                 filename: sanitized,
@@ -433,14 +456,14 @@ public struct DemoCompanionState: Equatable, Sendable {
     private static func clip(
         id: String,
         kind: DemoClipKind,
-        duration: Double,
+        duration: Double?,
         fileSize: Int64,
         savedAt: Double,
         timeZone: TimeZone
     ) -> CompanionClipSummary {
         CompanionClipSummary(
             id: id,
-            filename: "\(kind.filenameTitle) \(timestamp(savedAt, timeZone: timeZone)).mp4",
+            filename: "\(kind.filenameTitle) \(timestamp(savedAt, timeZone: timeZone)).\(kind.fileExtension)",
             kind: kind.rawValue,
             savedAt: savedAt,
             duration: duration,

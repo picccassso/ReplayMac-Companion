@@ -284,4 +284,24 @@ final class DemoCompanionStateTests: XCTestCase {
         XCTAssertEqual(state.lastRevealedClipId, "demo-clip-3")
         XCTAssertEqual(state.snapshot, before)
     }
+
+    func testTakeScreenshotAddsPNGItemKeepsExtensionOnRenameAndSkipsTrim() {
+        var state = makeState()
+        XCTAssertTrue(state.snapshot.isScreenshotAvailable)
+
+        let shot = state.takeScreenshot(now: now + 10)
+        XCTAssertTrue(shot.isScreenshot)
+        XCTAssertEqual(shot.kind, "screenshot")
+        XCTAssertNil(shot.duration)
+        XCTAssertTrue(shot.filename.hasPrefix("Screenshot "))
+        XCTAssertTrue(shot.filename.hasSuffix(".png"))
+        XCTAssertEqual(state.clips.first?.id, shot.id)
+
+        state.renameClip(clipId: shot.id, newName: "Boss Victory")
+        XCTAssertEqual(state.clips.first?.filename, "Boss Victory.png")
+
+        let countBeforeTrim = state.clips.count
+        state.trimClip(shot.id, now: now + 20)
+        XCTAssertEqual(state.clips.count, countBeforeTrim)
+    }
 }

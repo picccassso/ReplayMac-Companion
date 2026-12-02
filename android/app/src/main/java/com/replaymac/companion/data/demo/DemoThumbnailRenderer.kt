@@ -6,26 +6,31 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Shader
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 
 /** Draws a demo clip's thumbnail as base64 JPEG, the form ReplayMac sends, or null if it can't. */
 fun interface DemoThumbnailRenderer {
-    fun render(clipId: String): String?
+    fun render(clipId: String, isScreenshot: Boolean): String?
 }
 
-/** A 320x180 gradient, its hue picked by the clip id, with a play glyph in the middle. */
+/** A 320x180 gradient, its hue picked by the clip id, with a play or camera glyph in the middle. */
 object GradientThumbnailRenderer : DemoThumbnailRenderer {
     private const val WIDTH = 320
     private const val HEIGHT = 180
     private const val JPEG_QUALITY = 80
 
-    override fun render(clipId: String): String? = runCatching {
+    override fun render(clipId: String, isScreenshot: Boolean): String? = runCatching {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         drawGradient(canvas, hue = hueFor(clipId))
-        drawPlayGlyph(canvas)
+        if (isScreenshot) {
+            drawCameraGlyph(canvas)
+        } else {
+            drawPlayGlyph(canvas)
+        }
         val jpeg = ByteArrayOutputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             out.toByteArray()
@@ -58,5 +63,20 @@ object GradientThumbnailRenderer : DemoThumbnailRenderer {
             close()
         }
         canvas.drawPath(triangle, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+    }
+
+    private fun drawCameraGlyph(canvas: Canvas) {
+        val centerX = WIDTH / 2f
+        val centerY = HEIGHT / 2f
+        val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(80, 255, 255, 255) }
+        canvas.drawCircle(centerX, centerY, 34f, disc)
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val body = RectF(centerX - 17f, centerY - 10f, centerX + 17f, centerY + 13f)
+        canvas.drawRoundRect(body, 4f, 4f, white)
+        val viewfinder = RectF(centerX - 7f, centerY - 15f, centerX + 7f, centerY - 8f)
+        canvas.drawRoundRect(viewfinder, 2.5f, 2.5f, white)
+        val lensCutout = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 24, 24, 28) }
+        canvas.drawCircle(centerX, centerY + 1.5f, 6.5f, lensCutout)
+        canvas.drawCircle(centerX, centerY + 1.5f, 3.2f, white)
     }
 }

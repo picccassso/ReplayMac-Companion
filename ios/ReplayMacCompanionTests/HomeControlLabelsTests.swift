@@ -137,6 +137,20 @@ final class HomeControlLabelsTests: XCTestCase {
         XCTAssertEqual(HomeControlLabels.iconFor(.camera, snapshot: on), "video.fill")
     }
 
+    func testScreenshotTileOnlyAppearsWhenSupportedAndSitsAfterSaveReplay() {
+        XCTAssertFalse(HomeControlLabels.tiles(idle).contains { $0.control == .takeScreenshot })
+
+        let supported = CompanionStateSnapshot(isScreenshotAvailable: true)
+        let tiles = HomeControlLabels.tiles(supported)
+        XCTAssertEqual(tiles[0].control, .saveReplay)
+        XCTAssertEqual(tiles[1].control, .takeScreenshot)
+        XCTAssertEqual(tiles[1].title, "Take Screenshot")
+        XCTAssertEqual(tiles[1].subtitle, "Current screen")
+        XCTAssertEqual(tiles[1].compactTitle, "Screenshot")
+        XCTAssertTrue(tiles[1].isEnabled)
+        XCTAssertEqual(HomeControlLabels.iconFor(.takeScreenshot, snapshot: supported), "camera.viewfinder")
+    }
+
     func testSwitchedOffAudioSourceStaysTappableBecauseTheMacEnablesIt() {
         let micOff = CompanionStateSnapshot(
             isMicrophoneEnabled: false
@@ -222,6 +236,15 @@ final class HomeControlLabelsTests: XCTestCase {
             fileSize: 5 * 1024 * 1024
         )
         XCTAssertEqual(clipDetailLine(full), "Replay · 00:30 · 5.0 MB")
+
+        let screenshot = CompanionClipSummary(
+            id: "3",
+            filename: "Screenshot.png",
+            kind: "screenshot",
+            fileSize: 2 * 1024 * 1024
+        )
+        XCTAssertTrue(screenshot.isScreenshot)
+        XCTAssertEqual(clipDetailLine(screenshot), "Screenshot · 2.0 MB")
     }
 
     func testAudioTilesExposeSecondaryMixerActionAndMutedAppSubtitles() {

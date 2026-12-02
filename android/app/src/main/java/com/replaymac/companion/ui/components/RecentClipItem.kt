@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ fun clipKindTitle(kind: String): String {
         "replay" -> "Replay"
         "session" -> "Session"
         "extended", "extended replay" -> "Extended Replay"
+        "screenshot" -> "Screenshot"
         else -> kind.replaceFirstChar { it.uppercase() }
     }
 }
@@ -119,7 +121,7 @@ fun RecentClipItem(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.Movie,
+                    imageVector = if (clip.isScreenshot) Icons.Rounded.Image else Icons.Rounded.Movie,
                     contentDescription = null,
                     tint = AppColors.TextTertiary,
                     modifier = Modifier.size(24.dp)

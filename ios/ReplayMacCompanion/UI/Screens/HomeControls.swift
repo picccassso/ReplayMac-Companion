@@ -4,6 +4,7 @@ import Foundation
 /// appears when the Mac has Camera Overlay switched on in Customise Features.
 public enum HomeControl: Sendable, Equatable, CaseIterable {
     case saveReplay
+    case takeScreenshot
     case saveExtendedReplay
     case replayBuffer
     case session
@@ -106,6 +107,9 @@ public enum HomeControlLabels {
 
     public static func tiles(_ snapshot: CompanionStateSnapshot) -> [ControlTileSpec] {
         var tiles: [ControlTileSpec] = [saveReplay(snapshot)]
+        if snapshot.isScreenshotAvailable {
+            tiles.append(takeScreenshot())
+        }
         if snapshot.isExtendedReplayAvailable {
             tiles.append(saveExtendedReplay(snapshot))
         }
@@ -155,6 +159,8 @@ public enum HomeControlLabels {
         switch control {
         case .saveReplay:
             return "arrow.down.to.line.compact"
+        case .takeScreenshot:
+            return "camera.viewfinder"
         case .saveExtendedReplay:
             return "clock.arrow.circlepath"
         case .replayBuffer:
@@ -194,6 +200,17 @@ public enum HomeControlLabels {
             isEnabled: snapshot.canSaveQuickReplay,
             isLoading: snapshot.isSaveInProgress,
             compactTitle: "Save \(snapshot.bufferDurationSeconds)s"
+        )
+    }
+
+    private static func takeScreenshot() -> ControlTileSpec {
+        ControlTileSpec(
+            control: .takeScreenshot,
+            title: "Take Screenshot",
+            subtitle: "Current screen",
+            tone: .normal,
+            isEnabled: true,
+            compactTitle: "Screenshot"
         )
     }
 

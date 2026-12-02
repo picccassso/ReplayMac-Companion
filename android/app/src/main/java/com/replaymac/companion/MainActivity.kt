@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_SAVE_REPLAY = "com.replaymac.companion.ACTION_SAVE_REPLAY"
+        const val ACTION_TAKE_SCREENSHOT = "com.replaymac.companion.ACTION_TAKE_SCREENSHOT"
         const val ACTION_CONNECT = "com.replaymac.companion.ACTION_CONNECT"
         private const val KEY_ASKED_NOTIF_PERMISSION = "asked_post_notifications_v1"
     }
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
         CompanionViewModelFactory((application as CompanionApplication).repository)
     }
 
-    private var pendingShortcutSaveReplay = false
+    private var pendingShortcutSaveReplay by mutableStateOf(false)
+    private var pendingShortcutTakeScreenshot by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -108,7 +110,9 @@ class MainActivity : ComponentActivity() {
                     CompanionAppContent(
                         viewModel = viewModel,
                         pendingSaveReplay = pendingShortcutSaveReplay,
-                        onConsumedPendingSaveReplay = { pendingShortcutSaveReplay = false }
+                        onConsumedPendingSaveReplay = { pendingShortcutSaveReplay = false },
+                        pendingTakeScreenshot = pendingShortcutTakeScreenshot,
+                        onConsumedPendingTakeScreenshot = { pendingShortcutTakeScreenshot = false }
                     )
                 }
             }
@@ -129,6 +133,13 @@ class MainActivity : ComponentActivity() {
                     viewModel.saveReplay()
                 } else {
                     pendingShortcutSaveReplay = true
+                }
+            }
+            ACTION_TAKE_SCREENSHOT -> {
+                if (viewModel.connectionState.value is ConnectionState.Connected) {
+                    viewModel.takeScreenshot()
+                } else {
+                    pendingShortcutTakeScreenshot = true
                 }
             }
             Intent.ACTION_VIEW -> {
@@ -184,7 +195,9 @@ class MainActivity : ComponentActivity() {
 fun CompanionAppContent(
     viewModel: CompanionViewModel,
     pendingSaveReplay: Boolean = false,
-    onConsumedPendingSaveReplay: () -> Unit = {}
+    onConsumedPendingSaveReplay: () -> Unit = {},
+    pendingTakeScreenshot: Boolean = false,
+    onConsumedPendingTakeScreenshot: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val connectionState by viewModel.connectionState.collectAsState()
@@ -217,11 +230,15 @@ fun CompanionAppContent(
         }
     }
 
-    LaunchedEffect(connectionState) {
+    LaunchedEffect(connectionState, pendingSaveReplay, pendingTakeScreenshot) {
         if (connectionState is ConnectionState.Connected) {
             if (pendingSaveReplay) {
                 viewModel.saveReplay()
                 onConsumedPendingSaveReplay()
+            }
+            if (pendingTakeScreenshot) {
+                viewModel.takeScreenshot()
+                onConsumedPendingTakeScreenshot()
             }
             val activity = context as? MainActivity
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -258,6 +275,7 @@ fun CompanionAppContent(
                 onDismissActionFeedback = { viewModel.dismissActionFeedback() },
                 onExitDeckMode = { viewModel.setKeepScreenAwake(false) },
                 onSaveReplay = { viewModel.saveReplay() },
+                onTakeScreenshot = { viewModel.takeScreenshot() },
                 onSaveReplayDuration = { secs -> viewModel.saveReplayDuration(secs) },
                 onSaveExtendedReplay = { viewModel.saveExtendedReplay() },
                 onToggleBuffer = { viewModel.toggleBuffer() },
@@ -282,6 +300,7 @@ fun CompanionAppContent(
                 onToggleKeepScreenAwake = { viewModel.setKeepScreenAwake(true) },
                 onDisconnect = { viewModel.disconnect() },
                 onSaveReplay = { viewModel.saveReplay() },
+                onTakeScreenshot = { viewModel.takeScreenshot() },
                 onSaveReplayDuration = { secs -> viewModel.saveReplayDuration(secs) },
                 onSaveExtendedReplay = { viewModel.saveExtendedReplay() },
                 onToggleBuffer = { viewModel.toggleBuffer() },

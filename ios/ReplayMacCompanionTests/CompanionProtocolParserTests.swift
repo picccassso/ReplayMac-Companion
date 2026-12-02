@@ -521,5 +521,42 @@ final class CompanionProtocolParserTests: XCTestCase {
         let reqMediaJson = try CompanionProtocolParser.encodeClientMessage(.requestClipMedia("c1"))
         XCTAssertTrue(reqMediaJson.contains(#""type":"request_clip_media""#))
         XCTAssertTrue(reqMediaJson.contains(#""clipId":"c1""#))
+
+        let shotActionJson = try CompanionProtocolParser.encodeClientMessage(.action(CompanionActions.takeScreenshot))
+        XCTAssertTrue(shotActionJson.contains(#""action":"takeScreenshot""#))
+    }
+
+    func testParseScreenshotAvailabilityAndScreenshotClipSummary() {
+        let supportedJson = """
+        {
+            "type": "state_snapshot",
+            "isScreenshotAvailable": true,
+            "recentClips": [
+                {
+                    "id": "shot-1",
+                    "filename": "Screenshot_2026-12-02.png",
+                    "kind": "screenshot",
+                    "savedAt": 1760000000.0,
+                    "fileSize": 2400000,
+                    "hasThumbnail": true
+                }
+            ]
+        }
+        """
+        guard case .snapshot(let snap) = CompanionProtocolParser.parse(supportedJson) else {
+            return XCTFail("Expected .snapshot")
+        }
+        XCTAssertTrue(snap.isScreenshotAvailable)
+        XCTAssertEqual(snap.recentClips.first?.isScreenshot, true)
+        XCTAssertNil(snap.recentClips.first?.duration)
+
+        let afterTick = snap.applying(CompanionTelemetryTick(recordingElapsedSeconds: 5))
+        XCTAssertTrue(afterTick.isScreenshotAvailable)
+
+        let legacyJson = #"{"type":"state_snapshot","isRecording":false}"#
+        guard case .snapshot(let legacy) = CompanionProtocolParser.parse(legacyJson) else {
+            return XCTFail("Expected legacy .snapshot")
+        }
+        XCTAssertFalse(legacy.isScreenshotAvailable)
     }
 }

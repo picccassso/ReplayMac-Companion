@@ -128,7 +128,7 @@ public struct ClipDetailsBottomSheet: View {
         .onChange(of: clipMediaResponse) { response in
             handleClipMediaResponse(response)
         }
-        .alert("Delete this clip?", isPresented: $showDeleteConfirmation) {
+        .alert(clip.isScreenshot ? "Delete this screenshot?" : "Delete this clip?", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
                 onDeleteClip(clip.id)
                 onDismiss()
@@ -137,8 +137,8 @@ public struct ClipDetailsBottomSheet: View {
         } message: {
             Text("“\(clip.filename)” will be moved to the Trash on your Mac.")
         }
-        .alert("Rename Clip", isPresented: $showRenameAlert) {
-            TextField("Clip name", text: $renameText)
+        .alert(clip.isScreenshot ? "Rename Screenshot" : "Rename Clip", isPresented: $showRenameAlert) {
+            TextField(clip.isScreenshot ? "Screenshot name" : "Clip name", text: $renameText)
             Button("Save") {
                 let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
@@ -147,7 +147,7 @@ public struct ClipDetailsBottomSheet: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Enter a new filename for this clip.")
+            Text(clip.isScreenshot ? "Enter a new filename for this screenshot." : "Enter a new filename for this clip.")
         }
         .sheet(isPresented: Binding(
             get: { shareFileURL != nil },
@@ -211,7 +211,7 @@ public struct ClipDetailsBottomSheet: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color.black)
 
-            if let player {
+            if let player, !clip.isScreenshot {
                 VideoPlayer(player: player)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             } else {
@@ -221,34 +221,36 @@ public struct ClipDetailsBottomSheet: View {
                         .aspectRatio(contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 } else {
-                    Image(systemName: "film")
+                    Image(systemName: clip.isScreenshot ? "photo" : "film")
                         .font(.system(size: 40))
                         .foregroundColor(AppColors.textTertiary)
                 }
 
-                Button(action: requestStream) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.black.opacity(0.62))
-                            .frame(width: 56, height: 56)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
-                            )
+                if !clip.isScreenshot {
+                    Button(action: requestStream) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.black.opacity(0.62))
+                                .frame(width: 56, height: 56)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                                )
 
-                        if pendingMediaAction == .stream {
-                            ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                        } else {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundColor(.white)
-                                .offset(x: 2)
+                            if pendingMediaAction == .stream {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                            } else {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 22, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .offset(x: 2)
+                            }
                         }
                     }
+                    .buttonStyle(GlassPressableStyle())
+                    .accessibilityLabel("Play clip")
                 }
-                .buttonStyle(GlassPressableStyle())
-                .accessibilityLabel("Play clip")
             }
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
@@ -259,7 +261,7 @@ public struct ClipDetailsBottomSheet: View {
         if let progress = downloadProgress {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Downloading MP4…")
+                    Text(clip.isScreenshot ? "Downloading PNG…" : "Downloading MP4…")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(AppColors.textSecondary)
                     Spacer()
@@ -437,17 +439,28 @@ public struct ClipDetailsBottomSheet: View {
 
     private var portraitActionButtons: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                playOrStopButton(fullWidth: true)
-                saveShareButton(fullWidth: true)
-            }
-            HStack(spacing: 12) {
-                showInFinderButton(fullWidth: true)
-                trimButton(fullWidth: true)
-            }
-            HStack(spacing: 12) {
-                copyButton(fullWidth: true)
-                deleteButton(fullWidth: true)
+            if clip.isScreenshot {
+                HStack(spacing: 12) {
+                    saveShareButton(fullWidth: true, isPrimary: true)
+                    copyButton(fullWidth: true)
+                }
+                HStack(spacing: 12) {
+                    showInFinderButton(fullWidth: true)
+                    deleteButton(fullWidth: true)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    playOrStopButton(fullWidth: true)
+                    saveShareButton(fullWidth: true)
+                }
+                HStack(spacing: 12) {
+                    showInFinderButton(fullWidth: true)
+                    trimButton(fullWidth: true)
+                }
+                HStack(spacing: 12) {
+                    copyButton(fullWidth: true)
+                    deleteButton(fullWidth: true)
+                }
             }
         }
         .padding(.top, 4)
@@ -455,17 +468,28 @@ public struct ClipDetailsBottomSheet: View {
 
     private var landscapeActionButtons: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                playOrStopButton(fullWidth: true)
-                saveShareButton(fullWidth: true)
-            }
-            HStack(spacing: 10) {
-                showInFinderButton(fullWidth: true)
-                trimButton(fullWidth: true)
-            }
-            HStack(spacing: 10) {
-                copyButton(fullWidth: true)
-                deleteButton(fullWidth: true)
+            if clip.isScreenshot {
+                HStack(spacing: 10) {
+                    saveShareButton(fullWidth: true, isPrimary: true)
+                    copyButton(fullWidth: true)
+                }
+                HStack(spacing: 10) {
+                    showInFinderButton(fullWidth: true)
+                    deleteButton(fullWidth: true)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    playOrStopButton(fullWidth: true)
+                    saveShareButton(fullWidth: true)
+                }
+                HStack(spacing: 10) {
+                    showInFinderButton(fullWidth: true)
+                    trimButton(fullWidth: true)
+                }
+                HStack(spacing: 10) {
+                    copyButton(fullWidth: true)
+                    deleteButton(fullWidth: true)
+                }
             }
         }
         .padding(.top, 4)
@@ -497,7 +521,7 @@ public struct ClipDetailsBottomSheet: View {
         .buttonStyle(GlassPressableStyle())
     }
 
-    private func saveShareButton(fullWidth: Bool) -> some View {
+    private func saveShareButton(fullWidth: Bool, isPrimary: Bool = false) -> some View {
         Button(action: {
             CompanionHaptics.tap()
             requestShare()
@@ -505,6 +529,7 @@ public struct ClipDetailsBottomSheet: View {
             HStack(spacing: 6) {
                 if pendingMediaAction == .share || downloadProgress != nil {
                     ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: isPrimary ? palette.onAccentColor : AppColors.textPrimary))
                         .scaleEffect(0.85)
                 } else {
                     Image(systemName: "square.and.arrow.up")
@@ -515,11 +540,11 @@ public struct ClipDetailsBottomSheet: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            .foregroundColor(AppColors.textPrimary)
+            .foregroundColor(isPrimary ? palette.onAccentColor : AppColors.textPrimary)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .glass(cornerRadius: AppRadii.small)
+            .modifier(SaveShareButtonBackgroundModifier(isPrimary: isPrimary, accentFill: palette.accentFill))
         }
         .disabled(downloadProgress != nil)
         .buttonStyle(GlassPressableStyle(enabled: downloadProgress == nil))
@@ -652,7 +677,9 @@ public struct ClipDetailsBottomSheet: View {
     private func requestShare() {
         mediaErrorMessage = nil
         if isDemo {
-            mediaErrorMessage = "Downloading and sharing MP4 clips requires a live connection to ReplayCap on your Mac."
+            mediaErrorMessage = clip.isScreenshot
+                ? "Downloading and sharing screenshots requires a live connection to ReplayCap on your Mac."
+                : "Downloading and sharing MP4 clips requires a live connection to ReplayCap on your Mac."
             return
         }
         pendingMediaAction = .share
@@ -772,6 +799,20 @@ private final class ClipMediaDownloader: NSObject, ObservableObject, URLSessionD
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let error, (error as NSError).code != NSURLErrorCancelled {
             onCompletion?(.failure(error))
+        }
+    }
+}
+
+private struct SaveShareButtonBackgroundModifier: ViewModifier {
+    let isPrimary: Bool
+    let accentFill: LinearGradient
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isPrimary {
+            content.background(accentFill, in: RoundedRectangle(cornerRadius: AppRadii.small, style: .continuous))
+        } else {
+            content.glass(cornerRadius: AppRadii.small)
         }
     }
 }
