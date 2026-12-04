@@ -4,7 +4,7 @@ import AppIntents
 @available(iOS 16.0, *)
 public struct SaveReplayIntent: AppIntent {
     public static let title: LocalizedStringResource = "Save Replay"
-    public static let description = IntentDescription("Saves the current ReplayCap replay buffer on your Mac.")
+    public static let description = IntentDescription("Saves the current ReplayCap replay buffer on your computer.")
     public static let openAppWhenRun: Bool = false
 
     public init() {}
@@ -18,7 +18,7 @@ public struct SaveReplayIntent: AppIntent {
 @available(iOS 16.0, *)
 public struct TakeScreenshotIntent: AppIntent {
     public static let title: LocalizedStringResource = "Take Screenshot"
-    public static let description = IntentDescription("Captures a screenshot of the current screen on your Mac with ReplayCap.")
+    public static let description = IntentDescription("Captures a screenshot of the current screen on your computer with ReplayCap.")
     public static let openAppWhenRun: Bool = false
 
     public init() {}
@@ -32,7 +32,7 @@ public struct TakeScreenshotIntent: AppIntent {
 @available(iOS 16.0, *)
 public struct ToggleMicMuteIntent: AppIntent {
     public static let title: LocalizedStringResource = "Toggle Microphone Mute"
-    public static let description = IntentDescription("Mutes or unmutes your microphone in ReplayCap on your Mac.")
+    public static let description = IntentDescription("Mutes or unmutes your microphone in ReplayCap on your computer.")
     public static let openAppWhenRun: Bool = false
 
     public init() {}
@@ -46,7 +46,7 @@ public struct ToggleMicMuteIntent: AppIntent {
 @available(iOS 16.0, *)
 public struct ToggleBufferIntent: AppIntent {
     public static let title: LocalizedStringResource = "Toggle Replay Buffer"
-    public static let description = IntentDescription("Starts or stops the ReplayCap replay buffer on your Mac.")
+    public static let description = IntentDescription("Starts or stops the ReplayCap replay buffer on your computer.")
     public static let openAppWhenRun: Bool = false
 
     public init() {}
@@ -60,7 +60,7 @@ public struct ToggleBufferIntent: AppIntent {
 @available(iOS 16.0, *)
 public struct ToggleSessionIntent: AppIntent {
     public static let title: LocalizedStringResource = "Toggle Session Recording"
-    public static let description = IntentDescription("Starts or stops a full ReplayCap session recording on your Mac.")
+    public static let description = IntentDescription("Starts or stops a full ReplayCap session recording on your computer.")
     public static let openAppWhenRun: Bool = false
 
     public init() {}
