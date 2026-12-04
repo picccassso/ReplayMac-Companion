@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 (2026-12-04)
+
+- **Screenshots:** capture screenshots on the Mac from Home, Deck Mode, iOS App Intents, or an Android Quick Settings tile and launcher shortcut, and view, download, or share saved screenshots directly in the app. Requires ReplayMac 2.5.0 or later
+- **In-app clip playback, download & share:** stream clips directly in Clip Details over ReplayMac's new local HTTP media server (with automatic 1080p SDR H.264 transcoding for high-resolution or HDR clips), or download and share them from your phone
+- **QR code pairing:** scan the pairing QR code in ReplayMac's Companion settings to connect immediately without typing an address
+- **Protocol v2 controls & clip metadata:** live audio VU meters, 0–400% microphone boost with throttled sliders, Customise Features gating, 15s and 60s quick-save presets, clip favourites, rename, tags and notes, Auto-Record Games status and warnings, cursor and camera layout controls, and Push-to-Mute
+- **Enhanced Deck Mode:** customisable layout, hold-to-mute, and hardware volume trigger, with 30-second auto-dim removed so the deck stays readable
+- **System integrations:** iOS App Intents for Shortcuts and Siri, plus Android Quick Settings tiles, launcher shortcuts, and a connected status notification
+- **Battery & reliability improvements:** reduced background work and telemetry churn, and fixed `telemetry_tick` field preservation, the Audio Mixer Enable pill, offline Mac retries, Android back-button navigation, and Light/Dark/System theme parity across iOS and Android
+
 ## 1.2.0 (2026-11-06)
 
 - Add a Camera Overlay button to Home for turning ReplayMac's webcam overlay on and off, like the Show/Hide Camera Overlay control on the Mac. It shows On or Off and only appears while Camera Overlay is switched on in the Mac's Customise Features, so it never shows a button the Mac would ignore. Needs ReplayMac 2.3.0 or later
